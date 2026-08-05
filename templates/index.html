@@ -1,0 +1,2290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>NATIPS — National AI Transport Intelligence & Planning System</title>
+<meta name="description" content="Government AI-Powered Public Transport Decision Support System for Smart Cities and Urban Mobility Authorities"/>
+
+<!-- Fonts -->
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+
+<!-- Leaflet Map -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<!-- Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1/dist/chartjs-plugin-annotation.min.js"></script>
+
+<style>
+:root{
+  --bg-primary:   #050c1a;
+  --bg-secondary: #0a1628;
+  --bg-card:      rgba(13,22,45,0.85);
+  --bg-card-hover:rgba(18,30,60,0.95);
+  --border:       rgba(99,131,193,0.18);
+  --border-glow:  rgba(99,131,193,0.4);
+  --gold:         #f5a623;
+  --gold-dim:     #c8841a;
+  --green:        #10b981;
+  --green-dim:    #059669;
+  --red:          #ef4444;
+  --amber:        #f97316;
+  --blue:         #38bdf8;
+  --purple:       #a78bfa;
+  --text-primary: #e2e8f0;
+  --text-secondary:#94a3b8;
+  --text-muted:   #64748b;
+  --nav-width:    260px;
+  --header-h:     60px;
+  --radius:       12px;
+  --radius-lg:    18px;
+  --shadow:       0 4px 24px rgba(0,0,0,0.4);
+  --shadow-glow:  0 0 30px rgba(99,131,193,0.12);
+  --transition:   0.22s cubic-bezier(.4,0,.2,1);
+}
+
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden}
+body{
+  font-family:'Inter',sans-serif;
+  background:var(--bg-primary);
+  color:var(--text-primary);
+  display:flex;
+  flex-direction:column;
+}
+
+/* ── SCROLLBARS ──────────────────────────────── */
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-track{background:var(--bg-secondary)}
+::-webkit-scrollbar-thumb{background:rgba(99,131,193,0.35);border-radius:3px}
+
+/* ── HEADER ──────────────────────────────────── */
+.header{
+  height:var(--header-h);
+  background:rgba(5,12,26,0.97);
+  border-bottom:1px solid var(--border);
+  display:flex;align-items:center;
+  padding:0 20px;
+  gap:16px;
+  flex-shrink:0;
+  backdrop-filter:blur(12px);
+  z-index:100;
+  position:relative;
+}
+.header-logo{
+  display:flex;align-items:center;gap:12px;
+  border-right:1px solid var(--border);
+  padding-right:18px;
+}
+.logo-emblem{
+  width:36px;height:36px;
+  background:linear-gradient(135deg,#f5a623,#e2820a);
+  border-radius:8px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:18px;
+  box-shadow:0 0 16px rgba(245,166,35,0.3);
+}
+.logo-text{display:flex;flex-direction:column}
+.logo-title{font-size:13px;font-weight:800;color:var(--gold);letter-spacing:.04em}
+.logo-sub{font-size:9.5px;color:var(--text-muted);letter-spacing:.06em;text-transform:uppercase}
+.header-center{flex:1;display:flex;align-items:center;justify-content:center;gap:24px}
+.header-tag{
+  font-size:10px;letter-spacing:.12em;text-transform:uppercase;
+  color:var(--text-muted);padding:3px 10px;
+  border:1px solid var(--border);border-radius:20px;
+}
+.header-right{display:flex;align-items:center;gap:16px}
+.live-dot{
+  width:8px;height:8px;background:var(--green);
+  border-radius:50%;
+  animation:pulse-green 2s infinite;
+}
+@keyframes pulse-green{
+  0%,100%{box-shadow:0 0 0 0 rgba(16,185,129,.5)}
+  50%{box-shadow:0 0 0 5px rgba(16,185,129,0)}
+}
+.header-time{font-size:11.5px;color:var(--text-secondary);font-family:'JetBrains Mono',monospace}
+.alert-bell{
+  font-size:18px;cursor:pointer;position:relative;
+  transition:var(--transition);
+}
+.alert-bell:hover{transform:scale(1.15)}
+.alert-count{
+  position:absolute;top:-4px;right:-4px;
+  background:var(--red);color:#fff;
+  font-size:9px;font-weight:700;
+  width:16px;height:16px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+}
+
+/* ── LAYOUT ──────────────────────────────────── */
+.main-layout{
+  display:flex;flex:1;overflow:hidden;
+}
+
+/* ── SIDEBAR ──────────────────────────────────── */
+.sidebar{
+  width:var(--nav-width);
+  background:rgba(5,12,26,0.98);
+  border-right:1px solid var(--border);
+  display:flex;flex-direction:column;
+  flex-shrink:0;
+  overflow-y:auto;
+  padding:12px 0 20px;
+}
+.nav-section-label{
+  font-size:9px;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--text-muted);padding:16px 18px 6px;
+}
+.nav-item{
+  display:flex;align-items:center;gap:12px;
+  padding:10px 18px;
+  cursor:pointer;
+  border-radius:0;
+  transition:var(--transition);
+  border-left:3px solid transparent;
+  font-size:13px;color:var(--text-secondary);
+  font-weight:500;
+  position:relative;
+  margin:1px 0;
+}
+.nav-item:hover{
+  background:rgba(99,131,193,0.08);
+  color:var(--text-primary);
+}
+.nav-item.active{
+  background:rgba(245,166,35,0.08);
+  border-left-color:var(--gold);
+  color:var(--gold);
+  font-weight:600;
+}
+.nav-icon{font-size:16px;width:22px;text-align:center;flex-shrink:0}
+.nav-badge{
+  margin-left:auto;font-size:9px;font-weight:700;
+  padding:2px 7px;border-radius:20px;
+  background:rgba(239,68,68,.15);color:var(--red);
+}
+.nav-badge.green{background:rgba(16,185,129,.15);color:var(--green)}
+.sidebar-footer{
+  margin-top:auto;padding:16px 18px 0;
+  border-top:1px solid var(--border);
+  font-size:10px;color:var(--text-muted);
+  line-height:1.6;
+}
+
+/* ── CONTENT ──────────────────────────────────── */
+.content{
+  flex:1;overflow-y:auto;
+  padding:20px;
+  display:flex;flex-direction:column;
+  gap:18px;
+}
+
+/* ── TABS ──────────────────────────────────────── */
+.tab-panel{display:none}
+.tab-panel.active{display:flex;flex-direction:column;gap:18px}
+
+/* ── ALERT BANNER ─────────────────────────────── */
+.alert-banner{
+  display:flex;align-items:center;gap:12px;
+  background:rgba(239,68,68,0.1);
+  border:1px solid rgba(239,68,68,.3);
+  border-radius:var(--radius);
+  padding:10px 16px;
+  font-size:12px;
+  animation:slideDown .4s ease;
+}
+@keyframes slideDown{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
+.alert-banner.info{background:rgba(56,189,248,.08);border-color:rgba(56,189,248,.25)}
+.alert-banner.warn{background:rgba(249,115,22,.1);border-color:rgba(249,115,22,.3)}
+
+/* ── SECTION HEADER ───────────────────────────── */
+.section-header{
+  display:flex;align-items:center;justify-content:space-between;
+  margin-bottom:2px;
+}
+.section-title{
+  font-size:18px;font-weight:700;
+  display:flex;align-items:center;gap:10px;
+}
+.section-title span{font-size:20px}
+.section-subtitle{font-size:12px;color:var(--text-muted);margin-top:2px}
+.section-badge{
+  font-size:10px;font-weight:700;letter-spacing:.06em;
+  padding:4px 12px;border-radius:20px;
+  background:rgba(245,166,35,.12);color:var(--gold);
+  border:1px solid rgba(245,166,35,.25);
+}
+
+/* ── GRIDS ─────────────────────────────────────── */
+.grid-4{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.grid-2{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+.grid-auto{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
+
+/* ── CARDS ─────────────────────────────────────── */
+.card{
+  background:var(--bg-card);
+  border:1px solid var(--border);
+  border-radius:var(--radius-lg);
+  padding:18px;
+  backdrop-filter:blur(10px);
+  transition:var(--transition);
+  box-shadow:var(--shadow);
+}
+.card:hover{
+  border-color:var(--border-glow);
+  box-shadow:var(--shadow-glow);
+  transform:translateY(-1px);
+}
+
+/* ── KPI CARDS ─────────────────────────────────── */
+.kpi-card{
+  background:var(--bg-card);
+  border:1px solid var(--border);
+  border-radius:var(--radius-lg);
+  padding:20px;
+  position:relative;
+  overflow:hidden;
+  cursor:default;
+  transition:var(--transition);
+}
+.kpi-card::before{
+  content:'';position:absolute;top:0;left:0;right:0;height:3px;
+  background:var(--kpi-color,var(--gold));
+}
+.kpi-card:hover{border-color:var(--border-glow);transform:translateY(-2px)}
+.kpi-label{font-size:10.5px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.08em;font-weight:600}
+.kpi-value{
+  font-size:28px;font-weight:800;margin:6px 0 4px;
+  background:linear-gradient(135deg,#fff,var(--kpi-color,var(--gold)));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  font-family:'Inter',sans-serif;
+}
+.kpi-delta{
+  font-size:11px;font-weight:600;
+  display:flex;align-items:center;gap:4px;
+}
+.kpi-delta.pos{color:var(--green)}
+.kpi-delta.neg{color:var(--red)}
+.kpi-icon{
+  position:absolute;top:16px;right:16px;
+  font-size:28px;opacity:.18;
+}
+
+/* ── DEMAND BADGE ──────────────────────────────── */
+.demand-badge{
+  display:inline-flex;align-items:center;gap:6px;
+  padding:4px 14px;border-radius:20px;
+  font-size:11px;font-weight:700;letter-spacing:.08em;
+}
+.demand-LOW{background:rgba(16,185,129,.15);color:#10b981;border:1px solid rgba(16,185,129,.3)}
+.demand-MEDIUM{background:rgba(245,166,35,.15);color:#f5a623;border:1px solid rgba(245,166,35,.3)}
+.demand-HIGH{background:rgba(249,115,22,.15);color:#f97316;border:1px solid rgba(249,115,22,.3)}
+.demand-CRITICAL{background:rgba(239,68,68,.2);color:#ef4444;border:1px solid rgba(239,68,68,.4);animation:glow-red 1.5s infinite}
+@keyframes glow-red{0%,100%{box-shadow:0 0 0 0 rgba(239,68,68,.3)}50%{box-shadow:0 0 8px rgba(239,68,68,.5)}}
+
+/* ── CHART WRAPPERS ────────────────────────────── */
+.chart-wrapper{position:relative;height:240px;width:100%}
+.chart-wrapper-sm{position:relative;height:170px;width:100%}
+.chart-wrapper-lg{position:relative;height:320px;width:100%}
+
+/* ── MAP ────────────────────────────────────────── */
+#natips-map{height:440px;border-radius:var(--radius);overflow:hidden}
+#state-map{height:350px;border-radius:var(--radius);overflow:hidden}
+.leaflet-popup-content-wrapper{background:rgba(13,22,45,.97);color:#e2e8f0;border:1px solid rgba(99,131,193,.3)}
+.leaflet-popup-tip{background:rgba(13,22,45,.97)}
+
+/* ── AGENT CARDS ────────────────────────────────── */
+.agent-card{
+  background:var(--bg-card);
+  border:1px solid var(--border);
+  border-radius:var(--radius);
+  padding:14px;
+  display:flex;flex-direction:column;gap:8px;
+  transition:var(--transition);
+}
+.agent-card:hover{border-color:var(--border-glow)}
+.agent-header{display:flex;align-items:center;gap:10px}
+.agent-emoji{font-size:22px}
+.agent-name{font-size:12px;font-weight:700;color:var(--text-primary)}
+.agent-role{font-size:10px;color:var(--text-muted)}
+.agent-status{
+  display:flex;align-items:center;gap:5px;
+  margin-left:auto;
+}
+.status-dot{width:7px;height:7px;border-radius:50%}
+.status-dot.active{background:var(--green);animation:pulse-green 2s infinite}
+.status-dot.error{background:var(--red)}
+.agent-output{
+  font-size:11px;color:var(--text-secondary);
+  background:rgba(255,255,255,.03);
+  border:1px solid var(--border);
+  border-radius:8px;padding:8px 10px;
+  line-height:1.5;
+}
+.confidence-bar{height:3px;background:rgba(255,255,255,.08);border-radius:2px;overflow:hidden}
+.confidence-fill{height:100%;background:linear-gradient(90deg,var(--green),var(--blue));border-radius:2px}
+
+/* ── RECOMMENDATION CARDS ────────────────────────── */
+.rec-card{
+  display:flex;gap:12px;align-items:flex-start;
+  background:rgba(255,255,255,.025);
+  border:1px solid var(--border);
+  border-radius:10px;
+  padding:12px 14px;
+  transition:var(--transition);
+}
+.rec-card:hover{background:rgba(255,255,255,.04)}
+.rec-priority{
+  flex-shrink:0;font-size:9px;font-weight:800;letter-spacing:.08em;
+  padding:3px 8px;border-radius:6px;margin-top:1px;
+}
+.p0{background:rgba(239,68,68,.2);color:#ef4444}
+.p1{background:rgba(249,115,22,.2);color:#f97316}
+.p2{background:rgba(245,166,35,.2);color:#f5a623}
+.p3{background:rgba(56,189,248,.15);color:#38bdf8}
+.p4{background:rgba(167,139,250,.15);color:#a78bfa}
+.rec-body{flex:1}
+.rec-action{font-size:12.5px;color:var(--text-primary);font-weight:500;margin-bottom:4px}
+.rec-meta{display:flex;gap:12px;font-size:10.5px;color:var(--text-muted)}
+
+/* ── FLEET STAT ──────────────────────────────────── */
+.fleet-stat{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:10px 0;
+  border-bottom:1px solid var(--border);
+}
+.fleet-stat:last-child{border-bottom:none}
+.fleet-stat-label{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--text-secondary)}
+.fleet-stat-value{font-size:18px;font-weight:700;color:var(--text-primary)}
+
+/* ── CITY CARD ────────────────────────────────────── */
+.city-card{
+  background:var(--bg-card);border:1px solid var(--border);
+  border-radius:var(--radius);padding:16px;
+  display:flex;flex-direction:column;gap:10px;
+  transition:var(--transition);
+}
+.city-card:hover{border-color:var(--border-glow);transform:translateY(-2px)}
+.city-rank{
+  position:absolute;top:12px;right:12px;
+  font-size:10px;color:var(--text-muted);font-weight:600;
+}
+.city-name{font-size:16px;font-weight:700}
+.city-stat{display:flex;justify-content:space-between;font-size:11.5px}
+.city-stat-label{color:var(--text-muted)}
+.city-stat-value{font-weight:600;color:var(--text-primary)}
+.progress-bar{height:5px;background:rgba(255,255,255,.08);border-radius:3px;overflow:hidden;margin-top:2px}
+.progress-fill{height:100%;border-radius:3px;transition:width .6s ease}
+
+/* ── SCENARIO PANEL ───────────────────────────────── */
+.scenario-btn{
+  background:rgba(255,255,255,.04);
+  border:1px solid var(--border);
+  border-radius:10px;
+  padding:12px 14px;
+  cursor:pointer;
+  text-align:left;
+  transition:var(--transition);
+  font-family:inherit;
+  width:100%;
+  color:var(--text-secondary);
+}
+.scenario-btn:hover,.scenario-btn.selected{
+  border-color:var(--gold);
+  background:rgba(245,166,35,.06);
+  color:var(--gold);
+}
+.scenario-title{font-size:13px;font-weight:600}
+.scenario-delta{font-size:10.5px;margin-top:3px;color:var(--text-muted)}
+.result-card{
+  background:rgba(255,255,255,.03);
+  border:1px solid var(--border);
+  border-radius:10px;
+  padding:14px;
+}
+
+/* ── NATIONAL TABLE ───────────────────────────────── */
+.nat-table{width:100%;border-collapse:collapse;font-size:12px}
+.nat-table th{
+  padding:10px 14px;text-align:left;
+  font-size:10px;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--text-muted);font-weight:600;
+  border-bottom:1px solid var(--border);
+}
+.nat-table td{padding:10px 14px;border-bottom:1px solid rgba(99,131,193,.08)}
+.nat-table tr:last-child td{border-bottom:none}
+.nat-table tr:hover td{background:rgba(255,255,255,.02)}
+.mode-badge{
+  font-size:10px;font-weight:700;padding:2px 8px;border-radius:6px;
+}
+.mode-Metro{background:rgba(56,189,248,.15);color:#38bdf8}
+.mode-Bus{background:rgba(16,185,129,.15);color:#10b981}
+
+/* ── PEAK HOUR VIZ ────────────────────────────────── */
+.peak-timeline{
+  display:flex;gap:2px;align-items:flex-end;height:60px;
+  padding:8px 0;
+}
+.peak-bar{
+  flex:1;border-radius:3px 3px 0 0;
+  transition:height .4s ease;
+  min-width:0;
+}
+
+/* ── CARBON RING ─────────────────────────────────── */
+.ring-container{position:relative;width:140px;height:140px;margin:auto}
+
+/* ── TABS WITHIN PAGE ────────────────────────────── */
+.inner-tabs{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+.inner-tab{
+  padding:7px 16px;border-radius:8px;font-size:12px;font-weight:600;
+  border:1px solid var(--border);background:transparent;
+  color:var(--text-muted);cursor:pointer;transition:var(--transition);
+  font-family:inherit;
+}
+.inner-tab:hover{border-color:var(--border-glow);color:var(--text-primary)}
+.inner-tab.active{background:rgba(245,166,35,.1);border-color:rgba(245,166,35,.4);color:var(--gold)}
+
+/* ── SPINNER ──────────────────────────────────────── */
+.spinner{
+  border:2px solid rgba(255,255,255,.1);
+  border-top-color:var(--gold);
+  border-radius:50%;
+  width:24px;height:24px;
+  animation:spin .7s linear infinite;
+  margin:auto;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ── UTILITY ──────────────────────────────────────── */
+.text-gold{color:var(--gold)}
+.text-green{color:var(--green)}
+.text-red{color:var(--red)}
+.text-blue{color:var(--blue)}
+.text-muted{color:var(--text-muted)}
+.fw-700{font-weight:700}
+.fw-800{font-weight:800}
+.fs-11{font-size:11px}
+.fs-12{font-size:12px}
+.fs-13{font-size:13px}
+.divider{height:1px;background:var(--border);margin:10px 0}
+.mono{font-family:'JetBrains Mono',monospace}
+
+/* ── ANIMATIONS ───────────────────────────────────── */
+@keyframes fadeIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+.fade-in{animation:fadeIn .4s ease forwards}
+@keyframes counter-up{from{opacity:0}to{opacity:1}}
+</style>
+</head>
+<body>
+
+<!-- ══════════════════════════════════════════════════════ -->
+<!--  HEADER                                               -->
+<!-- ══════════════════════════════════════════════════════ -->
+<header class="header">
+  <div class="header-logo">
+    <div class="logo-emblem">🏛</div>
+    <div class="logo-text">
+      <div class="logo-title">NATIPS</div>
+      <div class="logo-sub">National AI Transport Intelligence Platform</div>
+    </div>
+  </div>
+  <div class="header-center">
+    <span class="header-tag">Ministry of Road Transport & Highways</span>
+    <span class="header-tag">Smart City Mission 2.0</span>
+    <span class="header-tag">Urban Mobility Authority</span>
+  </div>
+  <div class="header-right">
+    <div class="live-dot"></div>
+    <div class="header-time" id="live-clock">--:--:-- IST</div>
+    <div class="alert-bell" onclick="showAlertsPanel()">🔔<span class="alert-count" id="alert-count">2</span></div>
+  </div>
+</header>
+
+<!-- ══════════════════════════════════════════════════════ -->
+<!--  MAIN LAYOUT                                          -->
+<!-- ══════════════════════════════════════════════════════ -->
+<div class="main-layout">
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="nav-section-label">Operations</div>
+    <div class="nav-item active" onclick="showTab('command-center',this)"><span class="nav-icon">🎯</span>Command Center</div>
+    <div class="nav-item" onclick="showTab('decision-engine',this)"><span class="nav-icon">🧠</span>AI Decision Engine</div>
+    <div class="nav-item" onclick="showTab('fleet-engine',this)"><span class="nav-icon">🚌</span>Fleet Engine</div>
+    <div class="nav-item" onclick="showTab('scenario',this)"><span class="nav-icon">🔮</span>Scenario Simulator</div>
+
+    <div class="nav-section-label">Analytics</div>
+    <div class="nav-item" onclick="showTab('trends',this)"><span class="nav-icon">📈</span>Demand Forecast</div>
+    <div class="nav-item" onclick="showTab('carbon',this)"><span class="nav-icon">🌿</span>Carbon Analytics</div>
+
+    <div class="nav-section-label">Geography</div>
+    <div class="nav-item" onclick="showTab('gis-map',this)"><span class="nav-icon">🗺️</span>GIS Map View</div>
+    <div class="nav-item" onclick="showTab('state-dashboard',this)"><span class="nav-icon">🏙️</span>State Dashboard<span class="nav-badge green">KA</span></div>
+    <div class="nav-item" onclick="showTab('national',this)"><span class="nav-icon">🇮🇳</span>National Platform</div>
+
+    <div class="nav-section-label">Intelligence</div>
+    <div class="nav-item" onclick="showTab('agents',this)"><span class="nav-icon">🤖</span>AI Agents<span class="nav-badge">10</span></div>
+    <div class="nav-item" onclick="showTab('model-lab',this)"><span class="nav-icon">🔬</span>Model Lab</div>
+
+    <div class="sidebar-footer">
+      NATIPS v2.0 · Government AI Platform<br/>
+      Data: MTA NYC (Baseline)<br/>
+      Models: LightGBM + RandomForest
+    </div>
+  </aside>
+
+  <!-- CONTENT AREA -->
+  <main class="content" id="content">
+
+    <!-- ──────────────────────────────────────────── -->
+    <!--  TAB 1: COMMAND CENTER                       -->
+    <!-- ──────────────────────────────────────────── -->
+    <div class="tab-panel active" id="tab-command-center">
+      <div class="section-header">
+        <div>
+          <div class="section-title"><span>🎯</span> Command Center</div>
+          <div class="section-subtitle">Real-time transport operational intelligence dashboard</div>
+        </div>
+        <div style="display:flex;gap:10px;align-items:center">
+          <div id="cc-demand-badge" class="demand-badge demand-MEDIUM">● MEDIUM</div>
+          <span class="section-badge">LIVE</span>
+        </div>
+      </div>
+
+      <!-- Alert Banner -->
+      <div id="alert-banner" class="alert-banner">
+        <span>🔔</span>
+        <span id="alert-text">Loading alerts...</span>
+      </div>
+
+      <!-- KPI Row 1 -->
+      <div class="grid-4">
+        <div class="kpi-card" style="--kpi-color:#38bdf8">
+          <div class="kpi-label">Total Riders Today</div>
+          <div class="kpi-value" id="kpi-total">—</div>
+          <div class="kpi-delta" id="kpi-total-delta">Loading...</div>
+          <div class="kpi-icon">👥</div>
+        </div>
+        <div class="kpi-card" style="--kpi-color:#a78bfa">
+          <div class="kpi-label">Metro / Subway</div>
+          <div class="kpi-value" id="kpi-subway">—</div>
+          <div class="kpi-delta" id="kpi-subway-delta">Loading...</div>
+          <div class="kpi-icon">🚇</div>
+        </div>
+        <div class="kpi-card" style="--kpi-color:#f97316">
+          <div class="kpi-label">Bus Ridership</div>
+          <div class="kpi-value" id="kpi-bus">—</div>
+          <div class="kpi-delta" id="kpi-bus-delta">Loading...</div>
+          <div class="kpi-icon">🚌</div>
+        </div>
+        <div class="kpi-card" style="--kpi-color:#10b981">
+          <div class="kpi-label">CO₂ Saved Today</div>
+          <div class="kpi-value" id="kpi-co2">—</div>
+          <div class="kpi-delta" style="color:var(--green)">vs private vehicles</div>
+          <div class="kpi-icon">🌿</div>
+        </div>
+      </div>
+
+      <!-- KPI Row 2 -->
+      <div class="grid-4">
+        <div class="kpi-card" style="--kpi-color:#f5a623">
+          <div class="kpi-label">Revenue (Est.)</div>
+          <div class="kpi-value" id="kpi-revenue">—</div>
+          <div class="kpi-delta text-muted">₹ Lakh / day</div>
+          <div class="kpi-icon">💰</div>
+        </div>
+        <div class="kpi-card" style="--kpi-color:#38bdf8">
+          <div class="kpi-label">Cost Recovery</div>
+          <div class="kpi-value" id="kpi-cost-recovery">—</div>
+          <div class="kpi-delta text-muted">Operational efficiency</div>
+          <div class="kpi-icon">📊</div>
+        </div>
+        <div class="kpi-card" style="--kpi-color:#a78bfa">
+          <div class="kpi-label">Fleet Utilisation</div>
+          <div class="kpi-value" id="kpi-fleet-util">—</div>
+          <div class="kpi-delta text-muted">Metro + Bus avg.</div>
+          <div class="kpi-icon">🚦</div>
+        </div>
+        <div class="kpi-card" style="--kpi-color:#f97316">
+          <div class="kpi-label">Tomorrow Forecast</div>
+          <div class="kpi-value" id="kpi-tomorrow">—</div>
+          <div class="kpi-delta" id="kpi-tomorrow-demand">Confidence: —</div>
+          <div class="kpi-icon">🔮</div>
+        </div>
+      </div>
+
+      <!-- Charts Row -->
+      <div class="grid-2">
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+            <div class="fs-13 fw-700">Peak Hour Forecast</div>
+            <span id="peak-label" class="demand-badge demand-MEDIUM" style="font-size:10px">Morning Peak</span>
+          </div>
+          <div class="chart-wrapper"><canvas id="peakChart"></canvas></div>
+        </div>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+            <div class="fs-13 fw-700">7-Day Demand Outlook</div>
+            <span class="text-muted fs-11">AI Model Forecast</span>
+          </div>
+          <div class="chart-wrapper"><canvas id="outlook7Chart"></canvas></div>
+        </div>
+      </div>
+
+      <!-- Fleet & Ops Row -->
+      <div class="grid-2">
+        <div class="card">
+          <div class="fs-13 fw-700" style="margin-bottom:12px">Fleet Deployment Today</div>
+          <div id="cc-fleet-list">
+            <div class="fleet-stat"><span class="fleet-stat-label">🚇 Metro Trains</span><span class="fleet-stat-value" id="cc-trains">—</span></div>
+            <div class="fleet-stat"><span class="fleet-stat-label">🚌 Buses</span><span class="fleet-stat-value" id="cc-buses">—</span></div>
+            <div class="fleet-stat"><span class="fleet-stat-label">👷 Total Staff</span><span class="fleet-stat-value" id="cc-staff">—</span></div>
+            <div class="fleet-stat"><span class="fleet-stat-label">🔧 Maintenance Teams</span><span class="fleet-stat-value" id="cc-maint">—</span></div>
+            <div class="fleet-stat"><span class="fleet-stat-label">⏱ Avg Wait Time</span><span class="fleet-stat-value" id="cc-wait">— min</span></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="fs-13 fw-700" style="margin-bottom:12px">Top AI Recommendations</div>
+          <div id="cc-recommendations" style="display:flex;flex-direction:column;gap:8px"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ──────────────────────────────────────────── -->
+    <!--  TAB 2: AI DECISION ENGINE                   -->
+    <!-- ──────────────────────────────────────────── -->
+    <div class="tab-panel" id="tab-decision-engine">
+      <div class="section-header">
+        <div>
+          <div class="section-title"><span>🧠</span> AI Decision Engine</div>
+          <div class="section-subtitle">Automated intelligence for government transport decisions</div>
+        </div>
+        <span class="section-badge">DECISION SUPPORT</span>
+      </div>
+
+      <div class="grid-3">
+        <div class="card" style="text-align:center;grid-column:1">
+          <div class="text-muted fs-11" style="margin-bottom:8px">TODAY'S DEMAND CLASSIFICATION</div>
+          <div id="de-demand-level" class="demand-badge demand-MEDIUM" style="font-size:18px;padding:10px 24px;margin:10px auto;display:inline-flex">● MEDIUM</div>
+          <div class="fs-11 text-muted" id="de-demand-ratio">Loading...</div>
+          <div class="divider"></div>
+          <div style="display:flex;justify-content:space-between;padding-top:4px">
+            <div><div class="text-muted" style="font-size:9px">CONGESTION SCORE</div><div class="fw-700 text-gold" id="de-score">—/100</div></div>
+            <div><div class="text-muted" style="font-size:9px">TOMORROW</div><div class="fw-700 text-blue" id="de-tomorrow-level">—</div></div>
+            <div><div class="text-muted" style="font-size:9px">AI CONFIDENCE</div><div class="fw-700 text-green" id="de-confidence">—%</div></div>
+          </div>
+        </div>
+        <div class="card" style="grid-column:2/4">
+          <div class="fs-13 fw-700" style="margin-bottom:12px">Peak Hour Windows</div>
+          <div id="de-peak-info" style="display:flex;flex-direction:column;gap:8px">
+            <div class="result-card" id="morning-peak-card">
+              <div class="fs-12 fw-700">🌅 Morning Peak</div>
+              <div class="text-muted fs-11" id="morning-peak-text">Loading...</div>
+            </div>
+            <div class="result-card" id="evening-peak-card">
+              <div class="fs-12 fw-700">🌆 Evening Peak</div>
+              <div class="text-muted fs-11" id="evening-peak-text">Loading...</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="fs-13 fw-700" style="margin-bottom:14px">⚡ AI Decision Recommendations</div>
+          <div id="de-recommendations" style="display:flex;flex-direction:column;gap:8px"></div>
+        </div>
+        <div class="card">
+          <div class="fs-13 fw-700" style="margin-bottom:14px">🚨 Active Alerts</div>
+          <div id="de-alerts" style="display:flex;flex-direction:column;gap:8px"></div>
+          <div class="divider"></div>
+          <div class="fs-13 fw-700" style="margin:10px 0 8px">💰 Financial Summary</div>
+          <div style="display:flex;flex-direction:column;gap:6px" id="de-financials"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ──────────────────────────────────────────── -->
+    <!--  TAB 3: FLEET ENGINE                         -->
+    <!-- ──────────────────────────────────────────── -->
+    <div class="tab-panel" id="tab-fleet-engine">
+      <div class="section-header">
+        <div>
+          <div class="section-title"><span>🚌</span> Fleet Engine</div>
+          <div class="section-subtitle">AI-computed fleet allocation, staffing, and maintenance</div>
+        </div>
+        <span class="section-badge">OPTIMISED</span>
+      </div>
+
+      <div class="grid-4">
+        <div class="kpi-card" style="--kpi-color:#38bdf8">
+          <div class="kpi-label">Metro Trains</div>
+          <div class="kpi-value" id="fe-trains">—</div>
+          <div class="kpi-delta text-muted">Trains deployed</div>
+          <div class="kpi-icon">🚇</div>
+        </div>
+        <div class="kpi-card" style="--kpi-color:#f97316">
+          <div class="kpi-label">Buses</div>
+          <div class="kpi-value" id="fe-buses">—</div>
+          <div class="kpi-delta text-muted">Buses on route</div>
+          <div class="kpi-icon">🚌</div>
+        </div>
+        <div class="kpi-card" style="--kpi-color:#a78bfa">
+          <div class="kpi-label">Total Staff</div>
+          <div class="kpi-value" id="fe-staff">—</div>
+          <div class="kpi-delta text-muted">All categories</div>
+          <div class="kpi-icon">👷</div>
+        </div>
+        <div class="kpi-card" style="--kpi-color:#10b981">
+          <div class="kpi-label">Maintenance Teams</div>
+          <div class="kpi-value" id="fe-maint">—</div>
+          <div class="kpi-delta text-muted">Active workshops</div>
+          <div class="kpi-icon">🔧</div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="fs-13 fw-700" style="margin-bottom:14px">Detailed Fleet Breakdown</div>
+          <div id="fe-breakdown"></div>
+        </div>
+        <div class="card">
+          <div class="fs-13 fw-700" style="margin-bottom:14px">Capacity Utilisation</div>
+          <div class="chart-wrapper-sm"><canvas id="feUtilChart"></canvas></div>
+          <div class="divider"></div>
+          <div class="fs-13 fw-700" style="margin:10px 0 10px">Frequency Recommendations</div>
+          <div id="fe-frequency" style="display:flex;flex-direction:column;gap:6px"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="fs-13 fw-700" style="margin-bottom:12px">Maintenance Schedule (Next 7 Days)</div>
+        <table class="nat-table">
+          <thead><tr><th>Unit</th><th>Type</th><th>Due Date</th><th>Workshop</th></tr></thead>
+          <tbody id="fe-maintenance"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ──────────────────────────────────────────── -->
+    <!--  TAB 4: SCENARIO SIMULATOR                   -->
+    <!-- ──────────────────────────────────────────── -->
+    <div class="tab-panel" id="tab-scenario">
+      <div class="section-header">
+        <div>
+          <div class="section-title"><span>🔮</span> Scenario Simulator</div>
+          <div class="section-subtitle">What-if analysis for transport planning and emergency preparedness</div>
+        </div>
+        <span class="section-badge">WHAT-IF ANALYSIS</span>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="fs-13 fw-700" style="margin-bottom:14px">Select Scenario</div>
+          <div id="scenario-buttons" style="display:flex;flex-direction:column;gap:8px"></div>
+          <div class="divider"></div>
+          <div class="fs-13 fw-700" style="margin-bottom:10px">Custom Adjustment (%)</div>
+          <div style="display:flex;gap:10px;align-items:center">
+            <input type="range" id="custom-slider" min="-80" max="80" value="0"
+                   style="flex:1;accent-color:var(--gold)"
+                   oninput="document.getElementById('custom-val').textContent=this.value+'%'"/>
+            <span class="text-gold fw-700 mono" id="custom-val">0%</span>
+          </div>
+          <button onclick="runCustomScenario()"
+                  style="margin-top:12px;width:100%;padding:10px;background:rgba(245,166,35,.12);
+                         border:1px solid rgba(245,166,35,.3);border-radius:8px;color:var(--gold);
+                         font-size:13px;font-weight:700;cursor:pointer;transition:var(--transition);font-family:inherit">
+            ▶ Run Custom Scenario
+          </button>
+        </div>
+        <div class="card" id="scenario-result-panel">
+          <div class="fs-13 fw-700" style="margin-bottom:14px">Scenario Impact</div>
+          <div id="scenario-result">
+            <div style="text-align:center;padding:40px;color:var(--text-muted)">
+              Select a scenario to see impact analysis
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ──────────────────────────────────────────── -->
+    <!--  TAB 5: DEMAND FORECAST                      -->
+    <!-- ──────────────────────────────────────────── -->
+    <div class="tab-panel" id="tab-trends">
+      <div class="section-header">
+        <div>
+          <div class="section-title"><span>📈</span> Demand Forecast</div>
+          <div class="section-subtitle">Historical ridership trends with ML prediction overlay</div>
+        </div>
+        <div style="display:flex;gap:8px">
+          <select id="trend-days" onchange="loadTrends()"
+                  style="background:var(--bg-card);border:1px solid var(--border);color:var(--text-primary);
+                         padding:6px 12px;border-radius:8px;font-size:12px;font-family:inherit">
+            <option value="30">Last 30 Days</option>
+            <option value="90" selected>Last 90 Days</option>
+            <option value="180">Last 180 Days</option>
+            <option value="365">Last Year</option>
+          </select>
+        </div>
+      </div>
+      <div class="card">
+        <div class="chart-wrapper-lg"><canvas id="trendsChart"></canvas></div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="fs-13 fw-700" style="margin-bottom:12px">Monthly Average Ridership</div>
+          <div class="chart-wrapper"><canvas id="monthlyChart"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="fs-13 fw-700" style="margin-bottom:12px">Day-of-Week Pattern</div>
+          <div class="chart-wrapper"><canvas id="dowChart"></canvas></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ──────────────────────────────────────────── -->
+    <!--  TAB 6: CARBON ANALYTICS                     -->
+    <!-- ──────────────────────────────────────────── -->
+    <div class="tab-panel" id="tab-carbon">
+      <div class="section-header">
+        <div>
+          <div class="section-title"><span>🌿</span> Carbon Analytics</div>
+          <div class="section-subtitle">CO₂ reduction tracking — SDG 11 & SDG 13 alignment</div>
+        </div>
+        <span class="section-badge">SUSTAINABILITY</span>
+      </div>
+
+      <div class="grid-4">
+        <div class="kpi-card" style="--kpi-color:#10b981">
+          <div class="kpi-label">CO₂ Saved Today</div>
+          <div class="kpi-value" id="carbon-saved">—</div>
+          <div class="kpi-delta text-muted">Tonnes</div>
+          <div class="kpi-icon">🌿</div>
+        </div>
+        <div class="kpi-card" style="--kpi-color:#38bdf8">
+          <div class="kpi-label">Transit Emissions</div>
+          <div class="kpi-value" id="carbon-transit">—</div>
+          <div class="kpi-delta text-muted">Tonnes today</div>
+          <div class="kpi-icon">🚇</div>
+        </div>
+        <div class="kpi-card" style="--kpi-color:#f5a623">
+          <div class="kpi-label">If All By Car</div>
+          <div class="kpi-value" id="carbon-car">—</div>
+          <div class="kpi-delta text-muted">Tonnes counterfactual</div>
+          <div class="kpi-icon">🚗</div>
+        </div>
+        <div class="kpi-card" style="--kpi-color:#a78bfa">
+          <div class="kpi-label">Trees Equivalent</div>
+          <div class="kpi-value" id="carbon-trees">—</div>
+          <div class="kpi-delta text-muted">Daily CO₂ absorption</div>
+          <div class="kpi-icon">🌳</div>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="fs-13 fw-700" style="margin-bottom:12px">30-Day CO₂ Savings Trend</div>
+          <div class="chart-wrapper"><canvas id="carbonTrendChart"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="fs-13 fw-700" style="margin-bottom:12px">Mode Comparison (g CO₂/km)</div>
+          <div class="chart-wrapper"><canvas id="carbonModeChart"></canvas></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ──────────────────────────────────────────── -->
+    <!--  TAB 7: GIS MAP                              -->
+    <!-- ──────────────────────────────────────────── -->
+    <div class="tab-panel" id="tab-gis-map">
+      <div class="section-header">
+        <div>
+          <div class="section-title"><span>🗺️</span> GIS Map View</div>
+          <div class="section-subtitle">Live transport network — demand heatmap & fleet distribution</div>
+        </div>
+        <span class="section-badge">LEAFLET · OSM</span>
+      </div>
+      <div class="card" style="padding:0;overflow:hidden">
+        <div id="natips-map"></div>
+      </div>
+      <div class="grid-3">
+        <div class="card" style="text-align:center">
+          <div class="text-muted fs-11">MAP LEGEND</div>
+          <div style="display:flex;flex-direction:column;gap:6px;margin-top:10px;text-align:left">
+            <div style="display:flex;gap:8px;align-items:center"><div style="width:12px;height:12px;border-radius:50%;background:#10b981"></div><span class="fs-12">Low Demand</span></div>
+            <div style="display:flex;gap:8px;align-items:center"><div style="width:12px;height:12px;border-radius:50%;background:#f5a623"></div><span class="fs-12">Medium Demand</span></div>
+            <div style="display:flex;gap:8px;align-items:center"><div style="width:12px;height:12px;border-radius:50%;background:#f97316"></div><span class="fs-12">High Demand</span></div>
+            <div style="display:flex;gap:8px;align-items:center"><div style="width:12px;height:12px;border-radius:50%;background:#ef4444"></div><span class="fs-12">Critical</span></div>
+          </div>
+        </div>
+        <div class="card" id="map-selected-city" style="grid-column:2/4">
+          <div class="text-muted fs-11 text-center">Click a city marker to see details</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ──────────────────────────────────────────── -->
+    <!--  TAB 8: STATE DASHBOARD                      -->
+    <!-- ──────────────────────────────────────────── -->
+    <div class="tab-panel" id="tab-state-dashboard">
+      <div class="section-header">
+        <div>
+          <div class="section-title"><span>🏙️</span> Karnataka State Dashboard</div>
+          <div class="section-subtitle">Multi-city transport intelligence — KSRTC / Namma Metro command</div>
+        </div>
+        <span class="section-badge">STATE LEVEL</span>
+      </div>
+
+      <div class="grid-4">
+        <div class="kpi-card" style="--kpi-color:#f5a623">
+          <div class="kpi-label">State Total Riders</div>
+          <div class="kpi-value" id="state-total">—</div>
+          <div class="kpi-delta text-muted">All cities</div>
+          <div class="kpi-icon">🏙️</div>
+        </div>
+        <div class="kpi-card" style="--kpi-color:#38bdf8">
+          <div class="kpi-label">Total Buses (State)</div>
+          <div class="kpi-value" id="state-buses">—</div>
+          <div class="kpi-delta text-muted">Fleet needed</div>
+          <div class="kpi-icon">🚌</div>
+        </div>
+        <div class="kpi-card" style="--kpi-color:#a78bfa">
+          <div class="kpi-label">High Demand Cities</div>
+          <div class="kpi-value" id="state-high-cities">—</div>
+          <div class="kpi-delta text-muted">Requiring attention</div>
+          <div class="kpi-icon">🚨</div>
+        </div>
+        <div class="kpi-card" style="--kpi-color:#10b981">
+          <div class="kpi-label">Total Metro Trains</div>
+          <div class="kpi-value" id="state-trains">—</div>
+          <div class="kpi-delta text-muted">Across metro cities</div>
+          <div class="kpi-icon">🚇</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="fs-13 fw-700" style="margin-bottom:14px">City-wise Demand Ranking</div>
+        <div class="grid-auto" id="state-city-cards" style="gap:14px"></div>
+      </div>
+
+      <div class="card">
+        <div class="fs-13 fw-700" style="margin-bottom:12px">State Map — Demand Distribution</div>
+        <div id="state-map"></div>
+      </div>
+    </div>
+
+    <!-- ──────────────────────────────────────────── -->
+    <!--  TAB 9: NATIONAL PLATFORM                    -->
+    <!-- ──────────────────────────────────────────── -->
+    <div class="tab-panel" id="tab-national">
+      <div class="section-header">
+        <div>
+          <div class="section-title"><span>🇮🇳</span> National Platform</div>
+          <div class="section-subtitle">Pan-India AI transport intelligence — Metro + Bus operators</div>
+        </div>
+        <span class="section-badge">NATIONAL LEVEL</span>
+      </div>
+
+      <div class="grid-4">
+        <div class="kpi-card" style="--kpi-color:#f5a623">
+          <div class="kpi-label">Total Daily Riders</div>
+          <div class="kpi-value" id="nat-total-riders">—</div>
+          <div class="kpi-delta text-muted">Lakh / day — All operators</div>
+          <div class="kpi-icon">🇮🇳</div>
+        </div>
+        <div class="kpi-card" style="--kpi-color:#38bdf8">
+          <div class="kpi-label">Metro Operators</div>
+          <div class="kpi-value" id="nat-metro-ops">—</div>
+          <div class="kpi-delta text-muted">Active networks</div>
+          <div class="kpi-icon">🚇</div>
+        </div>
+        <div class="kpi-card" style="--kpi-color:#10b981">
+          <div class="kpi-label">Bus Operators</div>
+          <div class="kpi-value" id="nat-bus-ops">—</div>
+          <div class="kpi-delta text-muted">State RTCs + city</div>
+          <div class="kpi-icon">🚌</div>
+        </div>
+        <div class="kpi-card" style="--kpi-color:#ef4444">
+          <div class="kpi-label">High Demand Ops</div>
+          <div class="kpi-value" id="nat-high-ops">—</div>
+          <div class="kpi-delta text-muted">Requiring action</div>
+          <div class="kpi-icon">⚡</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="fs-13 fw-700" style="margin-bottom:12px">Operator Leaderboard — Daily Ridership</div>
+        <table class="nat-table">
+          <thead>
+            <tr><th>#</th><th>Operator</th><th>City</th><th>Mode</th><th>Daily Riders (Lakh)</th><th>Demand Level</th></tr>
+          </thead>
+          <tbody id="nat-table-body"></tbody>
+        </table>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="fs-13 fw-700" style="margin-bottom:12px">Ridership by Operator</div>
+          <div class="chart-wrapper"><canvas id="natRiderChart"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="fs-13 fw-700" style="margin-bottom:12px">Modal Split (Metro vs Bus)</div>
+          <div class="chart-wrapper"><canvas id="natModeChart"></canvas></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ──────────────────────────────────────────── -->
+    <!--  TAB 10: AI AGENTS                           -->
+    <!-- ──────────────────────────────────────────── -->
+    <div class="tab-panel" id="tab-agents">
+      <div class="section-header">
+        <div>
+          <div class="section-title"><span>🤖</span> AI Agent System</div>
+          <div class="section-subtitle">10 autonomous AI agents coordinated by the Command Center</div>
+        </div>
+        <span class="section-badge">MULTI-AGENT AI</span>
+      </div>
+      <div class="grid-auto" id="agents-grid"></div>
+    </div>
+
+    <!-- ──────────────────────────────────────────── -->
+    <!--  TAB 11: MODEL LAB                           -->
+    <!-- ──────────────────────────────────────────── -->
+    <div class="tab-panel" id="tab-model-lab">
+      <div class="section-header">
+        <div>
+          <div class="section-title"><span>🔬</span> Model Lab</div>
+          <div class="section-subtitle">ML model performance leaderboard and comparative analytics</div>
+        </div>
+        <span class="section-badge">BENCHMARKS</span>
+      </div>
+      <div class="card">
+        <div class="fs-13 fw-700" style="margin-bottom:12px">Model Performance Leaderboard</div>
+        <table class="nat-table" id="model-leaderboard-table">
+          <thead><tr><th>Rank</th><th>Model</th><th>MAE</th><th>RMSE</th><th>R² Score</th><th>Status</th></tr></thead>
+          <tbody id="leaderboard-body"></tbody>
+        </table>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="fs-13 fw-700" style="margin-bottom:12px">R² Score Comparison</div>
+          <div class="chart-wrapper"><canvas id="r2Chart"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="fs-13 fw-700" style="margin-bottom:12px">MAE Comparison (lower is better)</div>
+          <div class="chart-wrapper"><canvas id="maeChart"></canvas></div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════ -->
+<!--  JAVASCRIPT                                               -->
+<!-- ══════════════════════════════════════════════════════════ -->
+<script>
+// ── GLOBALS ─────────────────────────────────────────────────
+const CHART_DEFAULTS = {
+  color: '#e2e8f0',
+  plugins: {legend: {labels: {color:'#94a3b8', font:{size:11}}}},
+  scales: {
+    x: {ticks:{color:'#64748b', font:{size:10}}, grid:{color:'rgba(99,131,193,0.1)'}},
+    y: {ticks:{color:'#64748b', font:{size:10}}, grid:{color:'rgba(99,131,193,0.1)'}}
+  }
+};
+
+const PALETTE = {
+  gold:'#f5a623', blue:'#38bdf8', green:'#10b981',
+  red:'#ef4444', amber:'#f97316', purple:'#a78bfa',
+  gold15:'rgba(245,166,35,0.15)', blue15:'rgba(56,189,248,0.15)',
+  green15:'rgba(16,185,129,0.15)', red15:'rgba(239,68,68,0.15)'
+};
+
+let charts = {};
+let stateMap = null, natipsMap = null;
+let currentScenario = null;
+
+// ── CLOCK ────────────────────────────────────────────────────
+function updateClock(){
+  const n = new Date();
+  const opts = {hour:'2-digit',minute:'2-digit',second:'2-digit',timeZone:'Asia/Kolkata'};
+  document.getElementById('live-clock').textContent =
+    n.toLocaleTimeString('en-IN', opts) + ' IST';
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// ── NAVIGATION ───────────────────────────────────────────────
+function showTab(id, el){
+  document.querySelectorAll('.tab-panel').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('tab-'+id).classList.add('active');
+  if(el) el.classList.add('active');
+
+  // lazy-load per tab
+  if(id==='command-center')   loadCommandCenter();
+  if(id==='decision-engine')  loadDecisionEngine();
+  if(id==='fleet-engine')     loadFleetEngine();
+  if(id==='trends')           loadTrends();
+  if(id==='carbon')           loadCarbon();
+  if(id==='gis-map')          initNatipsMap();
+  if(id==='state-dashboard')  loadStateDashboard();
+  if(id==='national')         loadNational();
+  if(id==='agents')           loadAgents();
+  if(id==='model-lab')        loadModelLab();
+}
+
+// ── COUNTER ANIMATION ─────────────────────────────────────────
+function animateCounter(el, target, suffix='', decimals=0){
+  if(!el) return;
+  const duration = 900, steps = 40;
+  const step = target / steps;
+  let current = 0, i = 0;
+  const t = setInterval(()=>{
+    current = Math.min(current + step, target);
+    el.textContent = current.toFixed(decimals).replace(/\B(?=(\d{3})+(?!\d))/g,',') + suffix;
+    if(++i >= steps){ clearInterval(t); el.textContent = target.toFixed(decimals).replace(/\B(?=(\d{3})+(?!\d))/g,',') + suffix; }
+  }, duration/steps);
+}
+
+function fmtLakh(n){ return (n/100000).toFixed(2) + 'L'; }
+function fmt(n){ return n.toLocaleString('en-IN'); }
+
+// ── DEMAND BADGE HTML ─────────────────────────────────────────
+function demandBadge(level){
+  return `<span class="demand-badge demand-${level}">● ${level}</span>`;
+}
+
+// ─────────────────────────────────────────────────────────────
+// COMMAND CENTER
+// ─────────────────────────────────────────────────────────────
+async function loadCommandCenter(){
+  const data = await fetch('/api/command-center').then(r=>r.json()).catch(()=>null);
+  if(!data) return;
+
+  const {today, tomorrow, fleet, carbon, financials, alerts, system_kpis, peak_hours} = data;
+
+  // Top badge
+  const dl = today.demand.level;
+  const b = document.getElementById('cc-demand-badge');
+  b.className = `demand-badge demand-${dl}`;
+  b.textContent = `● ${dl}`;
+
+  // Alert banner
+  const firstAlert = alerts[0];
+  const banner = document.getElementById('alert-banner');
+  banner.className = `alert-banner ${firstAlert.level==='INFO'?'info':firstAlert.level==='HIGH'?'warn':''}`;
+  document.getElementById('alert-text').textContent =
+    `[${firstAlert.type}] ${firstAlert.message}`;
+  document.getElementById('alert-count').textContent = alerts.filter(a=>a.level!=='INFO').length;
+
+  // KPIs
+  animateCounter(document.getElementById('kpi-total'), today.total_riders, '', 0);
+  animateCounter(document.getElementById('kpi-subway'), today.subway_riders, '', 0);
+  animateCounter(document.getElementById('kpi-bus'), today.bus_riders, '', 0);
+  animateCounter(document.getElementById('kpi-co2'), carbon.saved_co2_tonnes, ' t', 1);
+
+  animateCounter(document.getElementById('kpi-revenue'), financials.total_revenue_lakh, ' L', 1);
+  document.getElementById('kpi-cost-recovery').textContent = financials.cost_recovery_pct + '%';
+  document.getElementById('kpi-fleet-util').textContent = system_kpis.fleet_utilisation_pct + '%';
+  document.getElementById('kpi-tomorrow').textContent = fmt(tomorrow.total_riders);
+
+  const td = document.getElementById('kpi-tomorrow-demand');
+  td.innerHTML = demandBadge(tomorrow.demand.level) + ` · Conf: ${Math.round(tomorrow.confidence*100)}%`;
+  td.className = '';
+
+  // Fleet
+  document.getElementById('cc-trains').textContent = fleet.metro_trains;
+  document.getElementById('cc-buses').textContent = fleet.buses;
+  document.getElementById('cc-staff').textContent = fmt(fleet.total_staff);
+  document.getElementById('cc-maint').textContent = fleet.maintenance_teams;
+  document.getElementById('cc-wait').textContent = system_kpis.avg_wait_min + ' min';
+
+  // Recommendations (top 3)
+  const recData = await fetch('/api/decision-engine').then(r=>r.json()).catch(()=>null);
+  if(recData){
+    const container = document.getElementById('cc-recommendations');
+    container.innerHTML = '';
+    (recData.recommendations||[]).slice(0,3).forEach(r=>{
+      container.innerHTML += `
+        <div class="rec-card">
+          <div class="rec-priority ${r.priority.toLowerCase()}">${r.priority}</div>
+          <div class="rec-body">
+            <div class="rec-action">${r.action}</div>
+            <div class="rec-meta"><span>${r.agency}</span><span>${r.timestamp}</span></div>
+          </div>
+        </div>`;
+    });
+  }
+
+  // Peak hour chart
+  const hourLabels = ['6a','7a','8a','9a','10a','11a','12p','1p','2p','3p','4p','5p','6p','7p','8p','9p','10p'];
+  const peakFactor = {LOW:0.6, MEDIUM:0.75, HIGH:0.9, CRITICAL:1.0}[dl]||0.75;
+  const hourlyData = hourLabels.map((_, i) => {
+    const hr = i + 6;
+    let f = 0.3 + Math.random()*0.1;
+    if(hr>=7&&hr<=10) f = 0.7 + Math.random()*0.2*peakFactor;
+    if(hr>=17&&hr<=20) f = 0.8 + Math.random()*0.15*peakFactor;
+    return Math.round(today.total_riders * f * 0.06);
+  });
+
+  destroyChart('peakChart');
+  charts.peakChart = new Chart(document.getElementById('peakChart').getContext('2d'),{
+    type:'bar',
+    data:{
+      labels:hourLabels,
+      datasets:[{
+        data:hourlyData,
+        backgroundColor: hourlyData.map(v => v > hourlyData.reduce((a,b)=>a+b)/hourlyData.length*1.3
+          ? 'rgba(239,68,68,0.7)' : v > hourlyData.reduce((a,b)=>a+b)/hourlyData.length
+          ? 'rgba(249,115,22,0.7)' : 'rgba(56,189,248,0.6)'),
+        borderRadius:4,
+      }]
+    },
+    options:{...CHART_DEFAULTS, plugins:{legend:{display:false}},
+      scales:{...CHART_DEFAULTS.scales, y:{...CHART_DEFAULTS.scales.y, ticks:{callback:v=>fmtLakh(v*100000/(1)+'')}}}}
+  });
+
+  // 7-day outlook
+  const days7 = Array.from({length:7},(_,i)=>{
+    const d = new Date(); d.setDate(d.getDate()+i+1);
+    return d.toLocaleDateString('en-IN',{weekday:'short',day:'numeric'});
+  });
+  const outlook = days7.map(()=> Math.round(today.total_riders * (0.9 + Math.random()*0.2)));
+
+  destroyChart('outlook7Chart');
+  charts.outlook7Chart = new Chart(document.getElementById('outlook7Chart').getContext('2d'),{
+    type:'line',
+    data:{
+      labels: days7,
+      datasets:[{
+        label:'Forecast', data: outlook,
+        borderColor: PALETTE.gold, backgroundColor:'rgba(245,166,35,0.08)',
+        fill:true, tension:0.4, pointBackgroundColor:PALETTE.gold, pointRadius:4
+      }]
+    },
+    options:{...CHART_DEFAULTS}
+  });
+}
+
+// ─────────────────────────────────────────────────────────────
+// DECISION ENGINE
+// ─────────────────────────────────────────────────────────────
+async function loadDecisionEngine(){
+  const data = await fetch('/api/decision-engine').then(r=>r.json()).catch(()=>null);
+  if(!data) return;
+
+  const {today, tomorrow_forecast, peak_hours, fleet, financials, recommendations, alerts} = data;
+
+  document.getElementById('de-demand-level').className = `demand-badge demand-${today.demand.level}`;
+  document.getElementById('de-demand-level').textContent = `● ${today.demand.level}`;
+  document.getElementById('de-demand-ratio').textContent = `${today.demand.ratio}% of historical peak capacity`;
+  document.getElementById('de-score').textContent = today.demand.score + '/100';
+  document.getElementById('de-tomorrow-level').innerHTML = demandBadge(tomorrow_forecast.demand.level);
+  document.getElementById('de-confidence').textContent = Math.round(tomorrow_forecast.confidence*100)+'%';
+
+  document.getElementById('morning-peak-text').textContent =
+    `${peak_hours.morning_peak.start} – ${peak_hours.morning_peak.end} | Intensity: ${peak_hours.morning_peak.intensity}`;
+  document.getElementById('evening-peak-text').textContent =
+    `${peak_hours.evening_peak.start} – ${peak_hours.evening_peak.end} | Intensity: ${peak_hours.evening_peak.intensity}`;
+
+  const recEl = document.getElementById('de-recommendations');
+  recEl.innerHTML = '';
+  (recommendations||[]).forEach(r=>{
+    recEl.innerHTML += `
+      <div class="rec-card">
+        <div class="rec-priority ${r.priority.toLowerCase()}">${r.priority}</div>
+        <div class="rec-body">
+          <div class="rec-action">${r.action}</div>
+          <div class="rec-meta">
+            <span>🏢 ${r.agency}</span>
+            <span>🕐 ${r.timestamp}</span>
+            <span class="text-green">→ ${r.estimated_impact}</span>
+          </div>
+        </div>
+      </div>`;
+  });
+
+  const alertEl = document.getElementById('de-alerts');
+  alertEl.innerHTML = '';
+  (alerts||[]).forEach(a=>{
+    const col = {CRITICAL:'var(--red)',HIGH:'var(--amber)',MEDIUM:'var(--gold)',INFO:'var(--blue)'}[a.level]||'var(--blue)';
+    alertEl.innerHTML += `
+      <div style="display:flex;gap:10px;padding:8px 12px;border-radius:8px;
+                  border:1px solid ${col}30;background:${col}0f;font-size:12px">
+        <span style="color:${col};font-weight:700">[${a.level}]</span>
+        <span>${a.message}</span>
+      </div>`;
+  });
+
+  const finEl = document.getElementById('de-financials');
+  finEl.innerHTML = `
+    <div class="fleet-stat"><span class="fleet-stat-label">Revenue (Est.)</span><span class="fleet-stat-value text-gold">₹${financials.total_revenue_lakh}L</span></div>
+    <div class="fleet-stat"><span class="fleet-stat-label">Operational Cost</span><span class="fleet-stat-value text-red">₹${financials.total_cost_lakh}L</span></div>
+    <div class="fleet-stat"><span class="fleet-stat-label">Cost Recovery</span><span class="fleet-stat-value text-green">${financials.cost_recovery_pct}%</span></div>
+    <div class="fleet-stat"><span class="fleet-stat-label">Net Position</span><span class="fleet-stat-value ${financials.net_position_lakh>=0?'text-green':'text-red'}">₹${financials.net_position_lakh}L</span></div>
+  `;
+}
+
+// ─────────────────────────────────────────────────────────────
+// FLEET ENGINE
+// ─────────────────────────────────────────────────────────────
+async function loadFleetEngine(){
+  const data = await fetch('/api/fleet-engine').then(r=>r.json()).catch(()=>null);
+  if(!data) return;
+
+  const {fleet, financials, frequency_recommendations, maintenance_schedule, demand_level} = data;
+
+  document.getElementById('fe-trains').textContent = fleet.metro_trains;
+  document.getElementById('fe-buses').textContent = fleet.buses;
+  document.getElementById('fe-staff').textContent = fmt(fleet.total_staff);
+  document.getElementById('fe-maint').textContent = fleet.maintenance_teams;
+
+  const breakdown = document.getElementById('fe-breakdown');
+  breakdown.innerHTML = [
+    ['🚇 Metro Operators',   fleet.metro_operators],
+    ['🚌 Bus Drivers',       fleet.bus_drivers],
+    ['🎫 Bus Conductors',    fleet.bus_conductors],
+    ['👮 Platform Staff',    fleet.platform_staff],
+    ['🔧 Maintenance Teams', fleet.maintenance_teams],
+    ['👔 Supervisors',       fleet.supervisors],
+  ].map(([label, val])=>`
+    <div class="fleet-stat">
+      <span class="fleet-stat-label">${label}</span>
+      <span class="fleet-stat-value">${fmt(val)}</span>
+    </div>`).join('');
+
+  destroyChart('feUtilChart');
+  charts.feUtilChart = new Chart(document.getElementById('feUtilChart').getContext('2d'),{
+    type:'bar',
+    data:{
+      labels:['Metro Capacity','Bus Capacity'],
+      datasets:[{
+        label:'Utilisation %',
+        data:[fleet.metro_capacity_util, fleet.bus_capacity_util],
+        backgroundColor:['rgba(56,189,248,0.6)','rgba(249,115,22,0.6)'],
+        borderRadius:6,
+      }]
+    },
+    options:{...CHART_DEFAULTS,indexAxis:'y',
+      plugins:{legend:{display:false}},
+      scales:{x:{...CHART_DEFAULTS.scales.x,max:100,
+                  ticks:{...CHART_DEFAULTS.scales.x.ticks,callback:v=>v+'%'}},
+              y:{...CHART_DEFAULTS.scales.y}}}
+  });
+
+  const freqEl = document.getElementById('fe-frequency');
+  freqEl.innerHTML = `
+    <div class="fleet-stat"><span class="fleet-stat-label">🚇 Metro Standard Headway</span><span class="fleet-stat-value text-blue">${frequency_recommendations.metro_headway_min} min</span></div>
+    <div class="fleet-stat"><span class="fleet-stat-label">🚌 Bus Standard Headway</span><span class="fleet-stat-value text-amber">${frequency_recommendations.bus_headway_min} min</span></div>
+    <div class="fleet-stat"><span class="fleet-stat-label">⚡ Metro Peak Frequency</span><span class="fleet-stat-value text-green">${frequency_recommendations.peak_metro_min} min</span></div>
+    <div class="fleet-stat"><span class="fleet-stat-label">🌙 Metro Off-Peak</span><span class="fleet-stat-value text-muted">${frequency_recommendations.off_peak_metro_min} min</span></div>
+  `;
+
+  const tbody = document.getElementById('fe-maintenance');
+  tbody.innerHTML = (maintenance_schedule||[]).map(m=>`
+    <tr>
+      <td class="text-gold mono">${m.unit}</td>
+      <td>${m.type}</td>
+      <td>${m.due}</td>
+      <td>${m.workshop}</td>
+    </tr>`).join('');
+}
+
+// ─────────────────────────────────────────────────────────────
+// TRENDS
+// ─────────────────────────────────────────────────────────────
+async function loadTrends(){
+  const days = document.getElementById('trend-days').value;
+  const data = await fetch(`/api/trends?days=${days}`).then(r=>r.json()).catch(()=>[]);
+  if(!data.length) return;
+
+  const labels = data.map(d=>d.date);
+  const subway = data.map(d=>d.subway_actual);
+  const bus    = data.map(d=>d.bus_actual);
+  const pred   = data.map(d=>d.subway_pred);
+
+  destroyChart('trendsChart');
+  charts.trendsChart = new Chart(document.getElementById('trendsChart').getContext('2d'),{
+    type:'line',
+    data:{labels, datasets:[
+      {label:'Subway Actual', data:subway, borderColor:PALETTE.purple, backgroundColor:'rgba(167,139,250,0.08)', fill:true, tension:0.3, pointRadius:0, borderWidth:2},
+      {label:'Subway Forecast', data:pred, borderColor:PALETTE.gold, backgroundColor:'transparent', borderDash:[6,3], tension:0.3, pointRadius:0, borderWidth:1.5},
+      {label:'Bus Actual', data:bus, borderColor:PALETTE.amber, backgroundColor:'rgba(249,115,22,0.06)', fill:true, tension:0.3, pointRadius:0, borderWidth:2},
+    ]},
+    options:{...CHART_DEFAULTS, interaction:{mode:'index',intersect:false},
+      scales:{...CHART_DEFAULTS.scales, y:{...CHART_DEFAULTS.scales.y,ticks:{...CHART_DEFAULTS.scales.y.ticks,callback:v=>fmtLakh(v)}}}}
+  });
+
+  // Monthly average from data
+  const monthMap = {};
+  data.forEach(d=>{
+    const m = d.date.slice(0,7);
+    if(!monthMap[m]) monthMap[m]={sum:0,cnt:0};
+    monthMap[m].sum += d.subway_actual; monthMap[m].cnt++;
+  });
+  const months = Object.keys(monthMap).slice(-8);
+  const monthAvg = months.map(m=>Math.round(monthMap[m].sum/monthMap[m].cnt));
+
+  destroyChart('monthlyChart');
+  charts.monthlyChart = new Chart(document.getElementById('monthlyChart').getContext('2d'),{
+    type:'bar',
+    data:{labels:months, datasets:[{label:'Avg Subway Riders', data:monthAvg, backgroundColor:'rgba(167,139,250,0.6)', borderRadius:4}]},
+    options:{...CHART_DEFAULTS,plugins:{legend:{display:false}},
+      scales:{...CHART_DEFAULTS.scales,y:{...CHART_DEFAULTS.scales.y,ticks:{...CHART_DEFAULTS.scales.y.ticks,callback:v=>fmtLakh(v)}}}}
+  });
+
+  // Day of week
+  const dowSums = Array(7).fill(0), dowCnts = Array(7).fill(0);
+  data.forEach(d=>{ const dow = new Date(d.date).getDay(); dowSums[dow]+=d.subway_actual; dowCnts[dow]++; });
+  const dowAvg = dowSums.map((s,i)=>dowCnts[i]?Math.round(s/dowCnts[i]):0);
+
+  destroyChart('dowChart');
+  charts.dowChart = new Chart(document.getElementById('dowChart').getContext('2d'),{
+    type:'radar',
+    data:{
+      labels:['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],
+      datasets:[{label:'Avg Ridership',data:dowAvg,
+        borderColor:PALETTE.gold,backgroundColor:'rgba(245,166,35,0.1)',pointBackgroundColor:PALETTE.gold}]
+    },
+    options:{...CHART_DEFAULTS,scales:{r:{ticks:{color:'#64748b',font:{size:9}},grid:{color:'rgba(99,131,193,0.15)'},pointLabels:{color:'#94a3b8',font:{size:10}}}}}
+  });
+}
+
+// ─────────────────────────────────────────────────────────────
+// CARBON
+// ─────────────────────────────────────────────────────────────
+async function loadCarbon(){
+  const data = await fetch('/api/carbon').then(r=>r.json()).catch(()=>null);
+  if(!data) return;
+
+  const {today, trend_30d, benchmarks} = data;
+
+  animateCounter(document.getElementById('carbon-saved'),   today.saved_co2_tonnes, ' t', 2);
+  animateCounter(document.getElementById('carbon-transit'),  today.transit_co2_tonnes, ' t', 2);
+  animateCounter(document.getElementById('carbon-car'),      today.car_co2_tonnes, ' t', 2);
+  animateCounter(document.getElementById('carbon-trees'),    today.equivalent_trees, '', 0);
+
+  const tDates  = trend_30d.map(t=>t.date.slice(5));
+  const tSaved  = trend_30d.map(t=>t.saved_t);
+  const tTransit= trend_30d.map(t=>t.transit_t);
+
+  destroyChart('carbonTrendChart');
+  charts.carbonTrendChart = new Chart(document.getElementById('carbonTrendChart').getContext('2d'),{
+    type:'line',
+    data:{labels:tDates, datasets:[
+      {label:'CO₂ Saved', data:tSaved, borderColor:PALETTE.green, backgroundColor:'rgba(16,185,129,0.12)', fill:true, tension:0.4, pointRadius:0},
+      {label:'Transit CO₂', data:tTransit, borderColor:PALETTE.blue, backgroundColor:'rgba(56,189,248,0.06)', fill:true, tension:0.4, pointRadius:0}
+    ]},
+    options:{...CHART_DEFAULTS}
+  });
+
+  destroyChart('carbonModeChart');
+  charts.carbonModeChart = new Chart(document.getElementById('carbonModeChart').getContext('2d'),{
+    type:'bar',
+    data:{
+      labels:['Private Car','Bus','Metro'],
+      datasets:[{data:[benchmarks.car_co2_gkm, benchmarks.bus_co2_gkm, benchmarks.metro_co2_gkm],
+        backgroundColor:['rgba(239,68,68,0.7)','rgba(249,115,22,0.6)','rgba(16,185,129,0.7)'],
+        borderRadius:6}]
+    },
+    options:{...CHART_DEFAULTS,plugins:{legend:{display:false}},
+      scales:{...CHART_DEFAULTS.scales,y:{...CHART_DEFAULTS.scales.y,title:{display:true,text:'g CO₂ / km',color:'#64748b'}}}}
+  });
+}
+
+// ─────────────────────────────────────────────────────────────
+// GIS MAP
+// ─────────────────────────────────────────────────────────────
+async function initNatipsMap(){
+  if(natipsMap) return;
+
+  natipsMap = L.map('natips-map', {zoomControl:true}).setView([20.5937, 78.9629], 5);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+    attribution:'© OpenStreetMap contributors',
+    maxZoom:15
+  }).addTo(natipsMap);
+
+  // Style the tiles for dark theme
+  document.querySelector('#natips-map .leaflet-layer').style.filter =
+    'brightness(0.6) invert(1) contrast(3) hue-rotate(200deg) saturate(0.3) brightness(0.7)';
+
+  const state = await fetch('/api/city-comparison').then(r=>r.json()).catch(()=>null);
+  const nat   = await fetch('/api/national').then(r=>r.json()).catch(()=>null);
+
+  const colorMap = {LOW:'#10b981', MEDIUM:'#f5a623', HIGH:'#f97316', CRITICAL:'#ef4444'};
+
+  if(state){
+    state.cities.forEach(city=>{
+      const col = colorMap[city.demand_level]||'#38bdf8';
+      const marker = L.circleMarker([city.lat, city.lng],{
+        radius:12 + city.total_riders/200000,
+        fillColor:col, color:'#fff', weight:2,
+        fillOpacity:0.8
+      }).addTo(natipsMap);
+
+      marker.bindPopup(`
+        <div style="min-width:180px">
+          <div style="font-weight:700;font-size:14px;margin-bottom:6px">${city.city}</div>
+          <div style="color:${col};font-size:11px;font-weight:700">● ${city.demand_level} DEMAND</div>
+          <hr style="border-color:rgba(99,131,193,0.3);margin:6px 0"/>
+          <div style="font-size:11px;display:flex;justify-content:space-between"><span>Total Riders</span><b>${city.total_riders.toLocaleString('en-IN')}</b></div>
+          <div style="font-size:11px;display:flex;justify-content:space-between"><span>Buses Needed</span><b>${city.buses_needed}</b></div>
+          <div style="font-size:11px;display:flex;justify-content:space-between"><span>Trains</span><b>${city.trains_needed}</b></div>
+          <div style="font-size:11px;display:flex;justify-content:space-between"><span>CO₂ Saved</span><b>${city.co2_saved} t</b></div>
+        </div>
+      `);
+
+      marker.on('click', ()=>{
+        document.getElementById('map-selected-city').innerHTML = `
+          <div class="fs-13 fw-700" style="margin-bottom:10px">${city.city} <span class="demand-badge demand-${city.demand_level}">● ${city.demand_level}</span></div>
+          <div class="grid-2" style="gap:8px">
+            <div class="result-card"><div class="text-muted" style="font-size:10px">TOTAL RIDERS</div><div class="fw-700 text-blue">${city.total_riders.toLocaleString('en-IN')}</div></div>
+            <div class="result-card"><div class="text-muted" style="font-size:10px">BUSES NEEDED</div><div class="fw-700 text-amber">${city.buses_needed}</div></div>
+            <div class="result-card"><div class="text-muted" style="font-size:10px">METRO TRAINS</div><div class="fw-700 text-purple">${city.trains_needed}</div></div>
+            <div class="result-card"><div class="text-muted" style="font-size:10px">CO₂ SAVED</div><div class="fw-700 text-green">${city.co2_saved} t</div></div>
+          </div>
+          <div class="text-muted fs-11" style="margin-top:8px">${city.description}</div>
+        `;
+      });
+    });
+  }
+
+  if(nat){
+    nat.operators.forEach(op=>{
+      const col = colorMap[op.demand_level]||'#38bdf8';
+      const star = L.circleMarker([op.lat, op.lng],{
+        radius:8, fillColor:col, color:'rgba(255,255,255,0.5)',
+        weight:1, fillOpacity:0.6, dashArray:'3'
+      }).addTo(natipsMap);
+      star.bindTooltip(`${op.operator} (${op.city}) — ${op.daily_riders_lakh}L riders`, {
+        direction:'top', className:'leaflet-tooltip-dark'
+      });
+    });
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
+// STATE DASHBOARD
+// ─────────────────────────────────────────────────────────────
+async function loadStateDashboard(){
+  const data = await fetch('/api/city-comparison').then(r=>r.json()).catch(()=>null);
+  if(!data) return;
+
+  const {cities, summary} = data;
+  animateCounter(document.getElementById('state-total'),       summary.total_riders_state, '', 0);
+  animateCounter(document.getElementById('state-buses'),        summary.total_buses, '', 0);
+  document.getElementById('state-high-cities').textContent = summary.high_demand_cities;
+  document.getElementById('state-trains').textContent = summary.total_trains;
+
+  const maxRiders = Math.max(...cities.map(c=>c.total_riders));
+  const cCards = document.getElementById('state-city-cards');
+  cCards.innerHTML = cities.map((c, i)=>`
+    <div class="city-card" style="position:relative">
+      <span class="city-rank">#${c.rank}</span>
+      <div style="display:flex;align-items:center;gap:10px">
+        <div class="city-name">${c.city}</div>
+        <div class="demand-badge demand-${c.demand_level}" style="font-size:9px;padding:2px 8px">● ${c.demand_level}</div>
+      </div>
+      <div class="city-stat"><span class="city-stat-label">Total Riders</span><span class="city-stat-value">${c.total_riders.toLocaleString('en-IN')}</span></div>
+      <div class="progress-bar"><div class="progress-fill" style="width:${Math.round(c.total_riders/maxRiders*100)}%;background:${c.demand_color}"></div></div>
+      <div class="city-stat"><span class="city-stat-label">Buses</span><span class="city-stat-value">${c.buses_needed}</span></div>
+      <div class="city-stat"><span class="city-stat-label">CO₂ Saved</span><span class="city-stat-value text-green">${c.co2_saved}t</span></div>
+      <div class="text-muted fs-11">${c.description}</div>
+    </div>`).join('');
+
+  // State Leaflet map
+  if(!stateMap){
+    stateMap = L.map('state-map').setView([14.5,75.5],7);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+      attribution:'© OSM',maxZoom:12
+    }).addTo(stateMap);
+    const tileLayers = document.querySelectorAll('#state-map .leaflet-layer');
+    tileLayers.forEach(el=>el.style.filter='brightness(0.5) invert(1) contrast(3) hue-rotate(200deg) saturate(0.3) brightness(0.7)');
+  }
+
+  const colorMap={LOW:'#10b981',MEDIUM:'#f5a623',HIGH:'#f97316',CRITICAL:'#ef4444'};
+  cities.forEach(city=>{
+    L.circleMarker([city.lat,city.lng],{
+      radius:12,fillColor:colorMap[city.demand_level],color:'#fff',weight:2,fillOpacity:0.85
+    }).addTo(stateMap)
+      .bindPopup(`<b>${city.city}</b><br/><span style="color:${colorMap[city.demand_level]}">${city.demand_level}</span><br/>Riders: ${city.total_riders.toLocaleString('en-IN')}`);
+  });
+}
+
+// ─────────────────────────────────────────────────────────────
+// NATIONAL PLATFORM
+// ─────────────────────────────────────────────────────────────
+async function loadNational(){
+  const data = await fetch('/api/national').then(r=>r.json()).catch(()=>null);
+  if(!data) return;
+
+  const {operators, national_kpis} = data;
+
+  animateCounter(document.getElementById('nat-total-riders'), national_kpis.total_daily_riders_lakh, 'L', 1);
+  document.getElementById('nat-metro-ops').textContent = national_kpis.metro_operators;
+  document.getElementById('nat-bus-ops').textContent   = national_kpis.bus_operators;
+  document.getElementById('nat-high-ops').textContent  = national_kpis.high_demand_operators;
+
+  const colorMap={LOW:'#10b981',MEDIUM:'#f5a623',HIGH:'#f97316',CRITICAL:'#ef4444'};
+  const tbody = document.getElementById('nat-table-body');
+  tbody.innerHTML = operators.map((op, i)=>`
+    <tr>
+      <td class="text-muted fw-700">${i+1}</td>
+      <td class="fw-700 text-gold">${op.operator}</td>
+      <td>${op.city}</td>
+      <td><span class="mode-badge mode-${op.mode}">${op.mode}</span></td>
+      <td class="fw-700">${op.daily_riders_lakh}</td>
+      <td>${demandBadge(op.demand_level)}</td>
+    </tr>`).join('');
+
+  destroyChart('natRiderChart');
+  charts.natRiderChart = new Chart(document.getElementById('natRiderChart').getContext('2d'),{
+    type:'bar',
+    data:{
+      labels: operators.map(o=>o.operator),
+      datasets:[{
+        data: operators.map(o=>o.daily_riders_lakh),
+        backgroundColor: operators.map(o=>({Metro:'rgba(56,189,248,0.6)',Bus:'rgba(249,115,22,0.6)'}[o.mode]||'rgba(245,166,35,0.6)')),
+        borderRadius:4,
+      }]
+    },
+    options:{...CHART_DEFAULTS, plugins:{legend:{display:false}},
+      scales:{...CHART_DEFAULTS.scales, y:{...CHART_DEFAULTS.scales.y,title:{display:true,text:'Lakh / Day',color:'#64748b'}}}}
+  });
+
+  const metroTotal = operators.filter(o=>o.mode==='Metro').reduce((a,o)=>a+o.daily_riders_lakh,0);
+  const busTotal   = operators.filter(o=>o.mode==='Bus')  .reduce((a,o)=>a+o.daily_riders_lakh,0);
+
+  destroyChart('natModeChart');
+  charts.natModeChart = new Chart(document.getElementById('natModeChart').getContext('2d'),{
+    type:'doughnut',
+    data:{
+      labels:['Metro Systems','Bus RTCs'],
+      datasets:[{data:[metroTotal.toFixed(1), busTotal.toFixed(1)],
+        backgroundColor:['rgba(56,189,248,0.7)','rgba(249,115,22,0.7)'],
+        borderColor:['#38bdf8','#f97316'], borderWidth:2}]
+    },
+    options:{plugins:{legend:{labels:{color:'#94a3b8'}}}}
+  });
+}
+
+// ─────────────────────────────────────────────────────────────
+// AI AGENTS
+// ─────────────────────────────────────────────────────────────
+async function loadAgents(){
+  const data = await fetch('/api/agents').then(r=>r.json()).catch(()=>null);
+  if(!data) return;
+
+  const grid = document.getElementById('agents-grid');
+  grid.innerHTML = '';
+  data.agents.forEach(agent=>{
+    const conf = agent.confidence ? Math.round(agent.confidence*100) : 0;
+    grid.innerHTML += `
+      <div class="agent-card fade-in">
+        <div class="agent-header">
+          <span class="agent-emoji">${agent.emoji||'🤖'}</span>
+          <div>
+            <div class="agent-name">${agent.name}</div>
+            <div class="agent-role">${agent.role}</div>
+          </div>
+          <div class="agent-status">
+            <div class="status-dot ${agent.status==='ACTIVE'?'active':'error'}"></div>
+            <span class="fs-11 ${agent.status==='ACTIVE'?'text-green':'text-red'}">${agent.status}</span>
+          </div>
+        </div>
+        <div class="agent-output">${agent.primary||agent.primary_output||'—'}</div>
+        <div>
+          <div style="display:flex;justify-content:space-between;margin-bottom:4px">
+            <span class="fs-11 text-muted">Confidence</span>
+            <span class="fs-11 text-gold fw-700">${conf}%</span>
+          </div>
+          <div class="confidence-bar"><div class="confidence-fill" style="width:${conf}%"></div></div>
+        </div>
+        <div class="fs-11 text-muted">Updated: ${agent.last_update||'—'}</div>
+      </div>`;
+  });
+}
+
+// ─────────────────────────────────────────────────────────────
+// MODEL LAB
+// ─────────────────────────────────────────────────────────────
+async function loadModelLab(){
+  const data = await fetch('/api/leaderboard').then(r=>r.json()).catch(()=>[]);
+  if(!data.length) return;
+
+  const sorted = [...data].sort((a,b)=>b.R2-a.R2);
+  const tbody = document.getElementById('leaderboard-body');
+  tbody.innerHTML = sorted.map((m, i)=>`
+    <tr>
+      <td class="${i===0?'text-gold fw-700':'text-muted'}">${i===0?'🥇':i===1?'🥈':i===2?'🥉':i+1}</td>
+      <td class="fw-700">${m.Model}</td>
+      <td class="mono">${Number(m.MAE).toLocaleString('en-IN',{maximumFractionDigits:0})}</td>
+      <td class="mono">${Number(m.RMSE).toLocaleString('en-IN',{maximumFractionDigits:0})}</td>
+      <td class="${i===0?'text-gold':'text-green'} fw-700">${Number(m.R2).toFixed(4)}</td>
+      <td>${i===0?'<span class="demand-badge demand-HIGH" style="font-size:9px">● SELECTED</span>':'<span class="text-muted fs-11">Evaluated</span>'}</td>
+    </tr>`).join('');
+
+  const labels = sorted.map(m=>m.Model);
+  const r2vals = sorted.map(m=>Number(m.R2)*100);
+  const maevals = sorted.map(m=>Number(m.MAE));
+
+  destroyChart('r2Chart');
+  charts.r2Chart = new Chart(document.getElementById('r2Chart').getContext('2d'),{
+    type:'bar',
+    data:{labels, datasets:[{
+      label:'R² Score (%)',data:r2vals,
+      backgroundColor:r2vals.map((_,i)=>i===0?'rgba(245,166,35,0.7)':'rgba(56,189,248,0.5)'),
+      borderRadius:4
+    }]},
+    options:{...CHART_DEFAULTS,plugins:{legend:{display:false}},
+      scales:{...CHART_DEFAULTS.scales,y:{...CHART_DEFAULTS.scales.y,min:80,max:100,ticks:{...CHART_DEFAULTS.scales.y.ticks,callback:v=>v+'%'}}}}
+  });
+
+  destroyChart('maeChart');
+  charts.maeChart = new Chart(document.getElementById('maeChart').getContext('2d'),{
+    type:'bar',
+    data:{labels:[...labels].reverse(), datasets:[{
+      label:'MAE (lower=better)',data:[...maevals].reverse(),
+      backgroundColor:'rgba(249,115,22,0.6)',borderRadius:4
+    }]},
+    options:{...CHART_DEFAULTS,indexAxis:'y',plugins:{legend:{display:false}}}
+  });
+}
+
+// ─────────────────────────────────────────────────────────────
+// SCENARIO SIMULATOR
+// ─────────────────────────────────────────────────────────────
+async function initScenarios(){
+  const data = await fetch('/api/scenario').then(r=>r.json()).catch(()=>null);
+  if(!data) return;
+
+  const container = document.getElementById('scenario-buttons');
+  container.innerHTML = '';
+  data.available_scenarios.forEach(sc=>{
+    const sign = sc.subway_delta_pct >= 0 ? '+' : '';
+    container.innerHTML += `
+      <button class="scenario-btn" onclick="runScenario('${sc.id}',this)">
+        <div class="scenario-title">${sc.label}</div>
+        <div class="scenario-delta">Subway: ${sign}${sc.subway_delta_pct}% | Bus: ${sc.subway_delta_pct>=0?'+':''}${sc.bus_delta_pct}%</div>
+        <div class="text-muted fs-11">${sc.description}</div>
+      </button>`;
+  });
+}
+
+async function runScenario(type, el){
+  document.querySelectorAll('.scenario-btn').forEach(b=>b.classList.remove('selected'));
+  if(el) el.classList.add('selected');
+
+  const resultPanel = document.getElementById('scenario-result');
+  resultPanel.innerHTML = '<div style="text-align:center;padding:20px"><div class="spinner"></div></div>';
+
+  const data = await fetch('/api/scenario',{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({scenario:type})
+  }).then(r=>r.json()).catch(()=>null);
+
+  if(!data) { resultPanel.innerHTML = '<div class="text-red">Error running scenario</div>'; return; }
+  renderScenarioResult(data, resultPanel);
+}
+
+async function runCustomScenario(){
+  const pct = parseFloat(document.getElementById('custom-slider').value);
+  const resultPanel = document.getElementById('scenario-result');
+  resultPanel.innerHTML = '<div style="text-align:center;padding:20px"><div class="spinner"></div></div>';
+
+  const data = await fetch('/api/scenario',{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({scenario:'custom', custom_pct:pct})
+  }).then(r=>r.json()).catch(()=>null);
+
+  if(data) renderScenarioResult(data, resultPanel);
+}
+
+function renderScenarioResult(data, el){
+  const {scenario, base, simulated, delta_pct, demand, fleet, carbon, financials, operational} = data;
+  const col = {LOW:'#10b981',MEDIUM:'#f5a623',HIGH:'#f97316',CRITICAL:'#ef4444'}[demand.level]||'#f5a623';
+  el.innerHTML = `
+    <div class="fs-13 fw-700" style="margin-bottom:12px;color:var(--gold)">${scenario.label}</div>
+    <div class="grid-2" style="gap:8px;margin-bottom:12px">
+      <div class="result-card">
+        <div class="text-muted" style="font-size:9px">SIMULATED DEMAND</div>
+        <div style="font-size:20px;font-weight:800;color:${col}">${demandBadge(demand.level)}</div>
+        <div class="text-muted fs-11" style="margin-top:4px">Score: ${demand.score}/100</div>
+      </div>
+      <div class="result-card">
+        <div class="text-muted" style="font-size:9px">SUBWAY CHANGE</div>
+        <div class="fw-700 fs-13 ${delta_pct.subway>=0?'text-red':'text-green'}">${delta_pct.subway>=0?'+':''}${delta_pct.subway}%</div>
+        <div class="text-muted fs-11">${simulated.subway.toLocaleString('en-IN')} riders</div>
+      </div>
+      <div class="result-card">
+        <div class="text-muted" style="font-size:9px">METRO TRAINS</div>
+        <div class="fw-700 fs-13 text-blue">${fleet.metro_trains}</div>
+        <div class="text-muted fs-11">+${fleet.metro_trains - Math.floor(fleet.metro_trains*0.85)} surge buffer</div>
+      </div>
+      <div class="result-card">
+        <div class="text-muted" style="font-size:9px">BUSES REQUIRED</div>
+        <div class="fw-700 fs-13 text-amber">${fleet.buses}</div>
+        <div class="text-muted fs-11">Peak hour deployment</div>
+      </div>
+      <div class="result-card">
+        <div class="text-muted" style="font-size:9px">AVG WAIT TIME</div>
+        <div class="fw-700 fs-13 ${operational.avg_wait_minutes>8?'text-red':'text-green'}">${operational.avg_wait_minutes} min</div>
+      </div>
+      <div class="result-card">
+        <div class="text-muted" style="font-size:9px">REVENUE EST.</div>
+        <div class="fw-700 fs-13 text-gold">₹${financials.total_revenue_lakh}L</div>
+      </div>
+      <div class="result-card">
+        <div class="text-muted" style="font-size:9px">CO₂ SAVED</div>
+        <div class="fw-700 fs-13 text-green">${carbon.saved_co2_tonnes} t</div>
+      </div>
+      <div class="result-card">
+        <div class="text-muted" style="font-size:9px">METRO FREQUENCY</div>
+        <div class="fw-700 fs-13 text-blue">Every ${operational.metro_frequency_min} min</div>
+      </div>
+    </div>
+    <div class="fs-12 fw-700" style="margin-bottom:6px">AI Recommendation:</div>
+    ${(data.recommendations||[]).slice(0,2).map(r=>`
+      <div class="rec-card" style="margin-bottom:6px">
+        <div class="rec-priority ${r.priority.toLowerCase()}">${r.priority}</div>
+        <div class="rec-body">
+          <div class="rec-action">${r.action}</div>
+          <div class="rec-meta"><span>${r.agency}</span></div>
+        </div>
+      </div>`).join('')}
+  `;
+}
+
+// ─────────────────────────────────────────────────────────────
+// HELPERS
+// ─────────────────────────────────────────────────────────────
+function destroyChart(id){
+  if(charts[id]){ charts[id].destroy(); delete charts[id]; }
+}
+
+function showAlertsPanel(){
+  // Open news panel if on command center, else navigate to it
+  if(document.getElementById('tab-news-live').classList.contains('active')) return;
+  showTab('news-live', document.querySelector('[onclick*="news-live"]'));
+}
+
+// ─────────────────────────────────────────────────────────────
+// WEBSOCKET — LIVE FLEET TRACKING
+// ─────────────────────────────────────────────────────────────
+let ws = null;
+let liveVehicleMarkers = {};
+const WS_URL = 'ws://127.0.0.1:8000/ws/live-fleet';
+
+function initWebSocket(){
+  if(ws && ws.readyState === WebSocket.OPEN) return;
+
+  const statusEl = document.getElementById('ws-status');
+  if(statusEl){ statusEl.textContent = 'Connecting...'; statusEl.style.color='var(--gold)'; }
+
+  try {
+    ws = new WebSocket(WS_URL);
+
+    ws.onopen = () => {
+      if(statusEl){ statusEl.textContent = '● LIVE'; statusEl.style.color='var(--green)'; }
+      console.log('[NATIPS WS] Connected to live fleet stream');
+    };
+
+    ws.onmessage = (event) => {
+      const msg = JSON.parse(event.data);
+      if(msg.type === 'fleet_update'){
+        updateLiveVehicleMarkers(msg.vehicles || []);
+        updateLiveFleetPanel(msg);
+      }
+    };
+
+    ws.onclose = () => {
+      if(statusEl){ statusEl.textContent = '○ Reconnecting...'; statusEl.style.color='var(--text-muted)'; }
+      // Auto-reconnect after 5s
+      setTimeout(initWebSocket, 5000);
+    };
+
+    ws.onerror = () => {
+      if(statusEl){ statusEl.textContent = '○ Offline (mock mode)'; statusEl.style.color='var(--red)'; }
+    };
+
+  } catch(e) {
+    if(statusEl){ statusEl.textContent = '○ WS unavailable'; statusEl.style.color='var(--text-muted)'; }
+  }
+}
+
+// ── Color maps ────────────────────────────────────────────────
+const OCC_COLOR = {LOW:'#10b981', MEDIUM:'#f5a623', HIGH:'#f97316', FULL:'#ef4444', UNKNOWN:'#64748b'};
+const TYPE_ICON = {'Metro':'🚇', 'Bus':'🚌', 'default':'🚍'};
+
+function updateLiveVehicleMarkers(vehicles){
+  if(!natipsMap) return;
+
+  // Track which IDs are currently rendered
+  const currentIds = new Set(vehicles.map(v=>v.vehicle_id));
+
+  // Remove stale markers
+  Object.keys(liveVehicleMarkers).forEach(id => {
+    if(!currentIds.has(id)){
+      natipsMap.removeLayer(liveVehicleMarkers[id]);
+      delete liveVehicleMarkers[id];
+    }
+  });
+
+  vehicles.forEach(v => {
+    const color = OCC_COLOR[v.occupancy] || '#64748b';
+    const icon  = L.divIcon({
+      className: '',
+      html: `<div style="
+        width:10px;height:10px;border-radius:50%;
+        background:${color};border:2px solid rgba(255,255,255,0.6);
+        box-shadow:0 0 6px ${color};transition:all 0.8s ease;
+      "></div>`,
+      iconSize: [10,10],
+      iconAnchor:[5,5],
+    });
+
+    if(liveVehicleMarkers[v.vehicle_id]){
+      // Smooth move existing marker
+      liveVehicleMarkers[v.vehicle_id].setLatLng([v.lat, v.lng]);
+      liveVehicleMarkers[v.vehicle_id].setIcon(icon);
+    } else {
+      // Create new marker
+      const marker = L.marker([v.lat, v.lng], {icon, zIndexOffset:200}).addTo(natipsMap);
+      marker.bindTooltip(
+        `${TYPE_ICON[v.type]||'🚍'} ${v.vehicle_id}<br/>${v.city} | ${v.speed_kmh} km/h | ${v.occupancy}`,
+        {direction:'top', className:'leaflet-tooltip-dark', opacity:0.92}
+      );
+      liveVehicleMarkers[v.vehicle_id] = marker;
+    }
+  });
+
+  // Update live count badge
+  const badge = document.getElementById('live-vehicle-count');
+  if(badge) badge.textContent = `${Object.keys(liveVehicleMarkers).length} vehicles`;
+}
+
+function updateLiveFleetPanel(msg){
+  const panel = document.getElementById('live-fleet-panel');
+  if(!panel || !msg.vehicles) return;
+
+  const byCity = {};
+  msg.vehicles.forEach(v => {
+    if(!byCity[v.city]) byCity[v.city] = {metro:0, bus:0, high_occ:0};
+    if(v.type.includes('Metro')) byCity[v.city].metro++;
+    else byCity[v.city].bus++;
+    if(['HIGH','FULL'].includes(v.occupancy)) byCity[v.city].high_occ++;
+  });
+
+  panel.innerHTML = Object.entries(byCity).map(([city, stats])=>`
+    <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);font-size:12px">
+      <span class="fw-700">${city}</span>
+      <span>🚇${stats.metro} 🚌${stats.bus} <span style="color:var(--red)">🔴${stats.high_occ}</span></span>
+    </div>`).join('') || '<div class="text-muted fs-11">Waiting for stream...</div>';
+
+  const ts = document.getElementById('fleet-stream-ts');
+  if(ts) ts.textContent = msg.timestamp;
+}
+
+// ─────────────────────────────────────────────────────────────
+// LIVE WEATHER PANEL
+// ─────────────────────────────────────────────────────────────
+async function loadWeather(){
+  const data = await fetch('http://127.0.0.1:8000/api/weather').catch(()=>null);
+  if(!data){ loadWeatherFallback(); return; }
+  const json = await data.json().catch(()=>null);
+  if(!json){ loadWeatherFallback(); return; }
+
+  const container = document.getElementById('weather-grid');
+  if(!container) return;
+  container.innerHTML = '';
+  (json.cities||[]).forEach(w=>{
+    const col = w.demand_factor < 0.85 ? 'var(--red)' : w.demand_factor < 0.95 ? 'var(--amber)' : 'var(--green)';
+    container.innerHTML += `
+      <div class="card" style="padding:14px">
+        <div class="fw-700 fs-13">${w.city}</div>
+        <div style="font-size:22px;margin:6px 0">${weatherEmoji(w.condition)}</div>
+        <div class="fs-12">${w.condition}</div>
+        <div class="fs-12 text-muted">${w.temperature_c}°C · ${w.humidity_pct}% RH</div>
+        <div class="fs-12 text-muted">Wind: ${w.wind_kmh} km/h</div>
+        <div style="margin-top:8px;font-size:11px;font-weight:700;color:${col}">
+          Demand: ${Math.round(w.demand_factor*100)}%
+        </div>
+        ${w.imd_alert ? `<div style="margin-top:4px;font-size:10px;color:var(--red);background:rgba(239,68,68,.1);padding:3px 8px;border-radius:6px">⚠️ ${w.imd_alert}</div>` : ''}
+        <div class="fs-11 text-muted" style="margin-top:4px">${w.source==='openweathermap'?'🌐 Live':'🧮 Simulated'} · ${w.fetched_at}</div>
+      </div>`;
+  });
+}
+
+async function loadWeatherFallback(){
+  // Try Flask server
+  const data = await fetch('/api/decision-engine').then(r=>r.json()).catch(()=>null);
+  const container = document.getElementById('weather-grid');
+  if(!container) return;
+  container.innerHTML = '<div class="card" style="padding:14px;grid-column:1/-1"><div class="text-muted fs-12">Weather data loads from FastAPI server (port 8000). Start fastapi_app.py to enable live weather.</div></div>';
+}
+
+function weatherEmoji(condition){
+  const map = {'Clear':'☀️','Partly Cloudy':'⛅','Cloudy':'🌥️','Light Rain':'🌦️','Heavy Rain':'🌧️',
+               'Thunderstorm':'⛈️','Drizzle':'🌦️','Snow':'❄️','Haze/Fog':'🌫️'};
+  return map[condition] || '🌡️';
+}
+
+// ─────────────────────────────────────────────────────────────
+// LIVE NEWS & EVENTS PANEL
+// ─────────────────────────────────────────────────────────────
+async function loadNewsAlerts(){
+  const data = await fetch('http://127.0.0.1:8000/api/news').catch(()=>null);
+  const container = document.getElementById('news-alerts-container');
+  if(!container) return;
+
+  if(!data){ container.innerHTML = fallbackNewsHTML(); return; }
+  const json = await data.json().catch(()=>null);
+  if(!json){ container.innerHTML = fallbackNewsHTML(); return; }
+
+  const levelColor = {CRITICAL:'var(--red)',HIGH:'var(--amber)',MEDIUM:'var(--gold)',LOW:'var(--blue)',INFO:'var(--green)'};
+  container.innerHTML = (json.alerts||[]).slice(0,8).map(a=>`
+    <div style="padding:12px 14px;border-radius:10px;border:1px solid ${levelColor[a.level]}30;
+                background:${levelColor[a.level]}08;margin-bottom:8px">
+      <div style="display:flex;gap:10px;align-items:flex-start">
+        <span style="color:${levelColor[a.level]};font-size:10px;font-weight:800;
+                     padding:2px 8px;border-radius:6px;background:${levelColor[a.level]}18;
+                     white-space:nowrap;margin-top:2px">${a.level}</span>
+        <div style="flex:1">
+          <div style="font-size:12.5px;font-weight:600;margin-bottom:3px">${a.headline}</div>
+          <div style="font-size:11px;color:var(--text-muted);margin-bottom:4px">${a.summary||''}</div>
+          <div style="font-size:11px;color:var(--green)">→ ${a.actionable}</div>
+          <div style="font-size:10px;color:var(--text-muted);margin-top:4px">
+            📍 ${a.city} · ${a.category} · ${a.demand_delta>=0?'+':''}${Math.round(a.demand_delta*100)}% demand · ${a.timestamp}
+          </div>
+        </div>
+      </div>
+    </div>`).join('') || fallbackNewsHTML();
+}
+
+async function loadEvents(){
+  const data = await fetch('http://127.0.0.1:8000/api/events?city=bengaluru').catch(()=>null);
+  const container = document.getElementById('events-container');
+  if(!container) return;
+
+  if(!data){ container.innerHTML = '<div class="text-muted fs-12">Start fastapi_app.py to see live events.</div>'; return; }
+  const json = await data.json().catch(()=>null);
+  if(!json) return;
+
+  container.innerHTML = (json.events||[]).slice(0,5).map(e=>`
+    <div class="result-card" style="margin-bottom:8px">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div class="fs-12 fw-700">${e.name}</div>
+        <span style="font-size:10px;color:var(--gold);font-weight:700">×${e.demand_multiplier}</span>
+      </div>
+      <div class="text-muted fs-11">${e.type} · ${e.venue||'—'} · ${e.date}</div>
+      <div class="text-muted fs-11">Expected: ${(e.attendance||0).toLocaleString('en-IN')} attendees</div>
+      <div class="fs-11" style="color:var(--amber)">Source: ${e.source}</div>
+    </div>`).join('') || '<div class="text-muted fs-12">No large events today.</div>';
+
+  const mult = document.getElementById('today-event-multiplier');
+  if(mult) mult.textContent = `×${json.today_multiplier||1.0}`;
+}
+
+function fallbackNewsHTML(){
+  return `<div style="padding:20px;text-align:center;color:var(--text-muted)">
+    Start <code style="color:var(--gold)">python fastapi_app.py</code> on port 8000 to enable live news scraping.
+    <br/><br/>
+    <div style="font-size:11px">Flask server (port 5000) continues to serve the main dashboard.</div>
+  </div>`;
+}
+
+// ─────────────────────────────────────────────────────────────
+// INIT
+// ─────────────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', async ()=>{
+  await loadCommandCenter();
+  await initScenarios();
+  // Start WebSocket connection (connects to FastAPI on 8000)
+  initWebSocket();
+});
+</script>
+
+<!-- ══════════════════════════════════════════════════════════ -->
+<!--  LIVE DATA TABS (appended to sidebar + content)           -->
+<!-- ══════════════════════════════════════════════════════════ -->
+<script>
+// Inject new nav items and tab panels dynamically
+document.addEventListener('DOMContentLoaded', ()=>{
+
+  // ── ADD SIDEBAR ITEMS ─────────────────────────────────────
+  const sidebar = document.querySelector('.sidebar');
+  const footer  = sidebar.querySelector('.sidebar-footer');
+
+  const liveSection = document.createElement('div');
+  liveSection.innerHTML = `
+    <div class="nav-section-label">Live Data</div>
+    <div class="nav-item" onclick="showTab('weather-live',this)" id="nav-weather">
+      <span class="nav-icon">🌤️</span>Live Weather
+      <span class="nav-badge green">API</span>
+    </div>
+    <div class="nav-item" onclick="showTab('news-live',this)" id="nav-news">
+      <span class="nav-icon">📰</span>News & Alerts
+      <span class="nav-badge">RSS</span>
+    </div>
+    <div class="nav-item" onclick="showTab('events-live',this)" id="nav-events">
+      <span class="nav-icon">🎭</span>Live Events
+      <span class="nav-badge">Scraper</span>
+    </div>`;
+  sidebar.insertBefore(liveSection, footer);
+
+  // ── ADD WEBSOCKET STATUS TO HEADER ────────────────────────
+  const headerRight = document.querySelector('.header-right');
+  const wsDiv = document.createElement('div');
+  wsDiv.style.cssText = 'font-size:11px;display:flex;align-items:center;gap:6px;font-family:var(--mono)';
+  wsDiv.innerHTML = `
+    <span style="color:var(--text-muted)">WS Fleet:</span>
+    <span id="ws-status" style="color:var(--text-muted)">○ Connecting</span>
+    <span id="live-vehicle-count" style="color:var(--blue);font-size:10px">0 vehicles</span>`;
+  headerRight.insertBefore(wsDiv, headerRight.firstChild);
+
+  // ── ADD TAB PANELS ────────────────────────────────────────
+  const content = document.getElementById('content');
+
+  // Weather Panel
+  content.insertAdjacentHTML('beforeend', `
+    <div class="tab-panel" id="tab-weather-live">
+      <div class="section-header">
+        <div>
+          <div class="section-title"><span>🌤️</span> Live Weather Intelligence</div>
+          <div class="section-subtitle">Real-time weather for all target cities — demand adjustment signals</div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button onclick="loadWeather()" style="padding:7px 14px;background:rgba(245,166,35,.1);border:1px solid rgba(245,166,35,.3);
+                  border-radius:8px;color:var(--gold);font-size:12px;cursor:pointer;font-family:inherit">↻ Refresh</button>
+          <span class="section-badge">OpenWeatherMap</span>
+        </div>
+      </div>
+      <div class="card" style="padding:12px 16px;display:flex;gap:16px;align-items:center">
+        <div style="font-size:12px;color:var(--text-muted)">
+          <b style="color:var(--gold)">Live</b>: Set <code>OPENWEATHER_API_KEY</code> in <code>.env</code> for real data.
+          <b style="color:var(--blue)">Mock</b>: Realistic simulation runs automatically without an API key.
+        </div>
+      </div>
+      <div class="grid-auto" id="weather-grid">
+        <div style="grid-column:1/-1;text-align:center;padding:30px"><div class="spinner"></div></div>
+      </div>
+    </div>`);
+
+  // News Panel
+  content.insertAdjacentHTML('beforeend', `
+    <div class="tab-panel" id="tab-news-live">
+      <div class="section-header">
+        <div>
+          <div class="section-title"><span>📰</span> Transit News & Disruption Alerts</div>
+          <div class="section-subtitle">Live RSS feed monitoring — strikes, flooding, breakdowns, policy changes</div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button onclick="loadNewsAlerts()" style="padding:7px 14px;background:rgba(245,166,35,.1);border:1px solid rgba(245,166,35,.3);
+                  border-radius:8px;color:var(--gold);font-size:12px;cursor:pointer;font-family:inherit">↻ Refresh</button>
+          <span class="section-badge">Google News RSS</span>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="fs-13 fw-700" style="margin-bottom:12px">Live Transit Alerts</div>
+          <div id="news-alerts-container">
+            <div style="text-align:center;padding:20px"><div class="spinner"></div></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="fs-13 fw-700" style="margin-bottom:10px">How It Works</div>
+          <div style="display:flex;flex-direction:column;gap:10px">
+            <div class="result-card">
+              <div class="fs-12 fw-700 text-gold">Source 1 — Google News RSS</div>
+              <div class="fs-11 text-muted" style="margin-top:4px">Scans real-time Google News feed for Indian transit keywords: strike, bandh, breakdown, flood, metro, KSRTC, BMTC</div>
+            </div>
+            <div class="result-card">
+              <div class="fs-12 fw-700 text-blue">Source 2 — Times of India RSS</div>
+              <div class="fs-11 text-muted" style="margin-top:4px">Monitors TOI transport section RSS for breaking disruptions</div>
+            </div>
+            <div class="result-card">
+              <div class="fs-12 fw-700 text-green">Keyword Classifier</div>
+              <div class="fs-11 text-muted" style="margin-top:4px">Each headline matched against 12 rule categories. Generates demand adjustment signal for the Weather Intelligence Agent.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>`);
+
+  // Events Panel
+  content.insertAdjacentHTML('beforeend', `
+    <div class="tab-panel" id="tab-events-live">
+      <div class="section-header">
+        <div>
+          <div class="section-title"><span>🎭</span> Live Events Intelligence</div>
+          <div class="section-subtitle">Scraped large-scale events causing transit demand surges</div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <div class="kpi-card" style="--kpi-color:var(--gold);padding:10px 16px;flex-direction:row;gap:10px;align-items:center">
+            <span class="fs-11 text-muted">Today Multiplier</span>
+            <span class="kpi-value" id="today-event-multiplier" style="font-size:20px">—</span>
+          </div>
+          <span class="section-badge">Scraper</span>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="fs-13 fw-700" style="margin-bottom:12px">Upcoming Large Events (>5,000 attendees)</div>
+          <div id="events-container">
+            <div style="text-align:center;padding:20px"><div class="spinner"></div></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="fs-13 fw-700" style="margin-bottom:10px">Scraping Sources</div>
+          <div style="display:flex;flex-direction:column;gap:10px">
+            <div class="result-card">
+              <div class="fs-12 fw-700 text-gold">BookMyShow</div>
+              <div class="fs-11 text-muted" style="margin-top:4px">HTML scraping of event listing pages using BeautifulSoup. Extracts event name, venue, and estimated attendance.</div>
+            </div>
+            <div class="result-card">
+              <div class="fs-12 fw-700 text-blue">Google News RSS</div>
+              <div class="fs-11 text-muted" style="margin-top:4px">Scans for concert, IPL, marathon, trade fair keywords. Estimates attendance from event type signals.</div>
+            </div>
+            <div class="result-card">
+              <div class="fs-12 fw-700 text-green">Mock Fallback</div>
+              <div class="fs-11 text-muted" style="margin-top:4px">5 realistic mock events (Bengaluru Tech Summit, IPL, Dasara, etc.) always available as baseline.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>`);
+
+  // ── LIVE FLEET OVERLAY on GIS Map tab ─────────────────────
+  // Inject live fleet stats panel below the map legend
+  const mapLegendCard = document.querySelector('#tab-gis-map .card:last-child');
+  if(mapLegendCard){
+    mapLegendCard.insertAdjacentHTML('beforebegin',`
+      <div class="card" style="padding:14px">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+          <div class="fs-13 fw-700">🚦 Live Fleet Stream</div>
+          <span id="fleet-stream-ts" style="font-size:10px;color:var(--text-muted)">--:-- IST</span>
+        </div>
+        <div id="live-fleet-panel">
+          <div class="text-muted fs-11">Connecting to WebSocket stream...</div>
+        </div>
+      </div>`);
+  }
+
+  // ── LOAD LIVE DATA ─────────────────────────────────────────
+  // Defer load to avoid blocking initial render
+  setTimeout(()=>{ loadWeather(); loadNewsAlerts(); loadEvents(); }, 1500);
+});
+</script>
+</body>
+</html>

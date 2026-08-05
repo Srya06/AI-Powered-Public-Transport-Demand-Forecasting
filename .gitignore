@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.Python
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# Environments
+.env
+.venv
+venv/
+env/
+
+# Large output files (not needed for deployment)
+outputs/
+*.log
+
+# Local dev only
+.DS_Store
+Thumbs.db
+
+# Jupyter notebooks (not needed in deployment)
+# notebooks/
+
+# The 34MB model is needed — DO NOT add models/ here
+# Git LFS is recommended for models/final_model.pkl

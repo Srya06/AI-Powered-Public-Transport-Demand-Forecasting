@@ -1,0 +1,90 @@
+{
+  "state": "Karnataka",
+  "state_capital": "Bengaluru",
+  "cities": [
+    {
+      "name": "Bengaluru",
+      "city": "Bengaluru",
+      "lat": 12.9716,
+      "lng": 77.5946,
+      "scale": 1.00,
+      "population_lakh": 135,
+      "metro": true,
+      "metro_lines": 3,
+      "bus_fleet": 6000,
+      "description": "IT Capital - highest transit demand"
+    },
+    {
+      "name": "Mysuru",
+      "city": "Mysuru",
+      "lat": 12.2958,
+      "lng": 76.6394,
+      "scale": 0.22,
+      "population_lakh": 12,
+      "metro": false,
+      "metro_lines": 0,
+      "bus_fleet": 520,
+      "description": "Heritage City - moderate demand"
+    },
+    {
+      "name": "Hubballi-Dharwad",
+      "city": "Hubballi-Dharwad",
+      "lat": 15.3647,
+      "lng": 75.1240,
+      "scale": 0.15,
+      "population_lakh": 10,
+      "metro": false,
+      "metro_lines": 0,
+      "bus_fleet": 380,
+      "description": "Twin cities - growing industrial demand"
+    },
+    {
+      "name": "Belagavi",
+      "city": "Belagavi",
+      "lat": 15.8497,
+      "lng": 74.4977,
+      "scale": 0.14,
+      "population_lakh": 9.6,
+      "metro": false,
+      "metro_lines": 0,
+      "bus_fleet": 340,
+      "description": "Border city - cross-state commuter traffic"
+    },
+    {
+      "name": "Mangaluru",
+      "city": "Mangaluru",
+      "lat": 12.9141,
+      "lng": 74.8560,
+      "scale": 0.16,
+      "population_lakh": 7,
+      "metro": false,
+      "metro_lines": 0,
+      "bus_fleet": 290,
+      "description": "Port city - high freight + commuter mix"
+    },
+    {
+      "name": "Shivamogga",
+      "city": "Shivamogga",
+      "lat": 13.9299,
+      "lng": 75.5681,
+      "scale": 0.09,
+      "population_lakh": 4.5,
+      "metro": false,
+      "metro_lines": 0,
+      "bus_fleet": 180,
+      "description": "Malnad gateway - tourism + agriculture demand"
+    }
+  ],
+  "national_operators": [
+    {"name": "DMRC",        "operator": "DMRC",        "city": "Delhi",     "mode": "Metro", "scale": 0.95, "lat": 28.7041, "lng": 77.1025, "daily_riders_lakh": 55},
+    {"name": "Namma Metro", "operator": "Namma Metro", "city": "Bengaluru", "mode": "Metro", "scale": 0.45, "lat": 12.9716, "lng": 77.5946, "daily_riders_lakh": 20},
+    {"name": "MMRC",        "operator": "MMRC",        "city": "Mumbai",    "mode": "Metro", "scale": 0.62, "lat": 19.0760, "lng": 72.8777, "daily_riders_lakh": 32},
+    {"name": "CMRL",        "operator": "CMRL",        "city": "Chennai",   "mode": "Metro", "scale": 0.28, "lat": 13.0827, "lng": 80.2707, "daily_riders_lakh": 14},
+    {"name": "BMTC",        "operator": "BMTC",        "city": "Bengaluru", "mode": "Bus",   "scale": 0.35, "lat": 12.9716, "lng": 77.5946, "daily_riders_lakh": 38},
+    {"name": "KSRTC",       "operator": "KSRTC",       "city": "Karnataka", "mode": "Bus",   "scale": 0.30, "lat": 15.3173, "lng": 75.7139, "daily_riders_lakh": 15},
+    {"name": "BEST",        "operator": "BEST",        "city": "Mumbai",    "mode": "Bus",   "scale": 0.55, "lat": 19.0760, "lng": 72.8777, "daily_riders_lakh": 26},
+    {"name": "TSRTC",       "operator": "TSRTC",       "city": "Hyderabad", "mode": "Bus",   "scale": 0.40, "lat": 17.3850, "lng": 78.4867, "daily_riders_lakh": 18},
+    {"name": "APSRTC",      "operator": "APSRTC",      "city": "Vijayawada","mode": "Bus",   "scale": 0.38, "lat": 16.5062, "lng": 80.6480, "daily_riders_lakh": 16},
+    {"name": "DTC",         "operator": "DTC",         "city": "Delhi",     "mode": "Bus",   "scale": 0.50, "lat": 28.7041, "lng": 77.1025, "daily_riders_lakh": 42}
+  ]
+}
