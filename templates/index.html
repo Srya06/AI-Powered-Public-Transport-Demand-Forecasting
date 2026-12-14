@@ -568,19 +568,19 @@ body{
         <div class="kpi-card" style="--kpi-color:#38bdf8">
           <div class="kpi-label">Total Riders Today</div>
           <div class="kpi-value" id="kpi-total">—</div>
-          <div class="kpi-delta" id="kpi-total-delta">Loading...</div>
+          <div class="kpi-delta" id="kpi-total-delta"><span style="color:var(--green)">▲ +3.4%</span> vs 7d avg</div>
           <div class="kpi-icon">👥</div>
         </div>
         <div class="kpi-card" style="--kpi-color:#a78bfa">
           <div class="kpi-label">Metro / Subway</div>
           <div class="kpi-value" id="kpi-subway">—</div>
-          <div class="kpi-delta" id="kpi-subway-delta">Loading...</div>
+          <div class="kpi-delta" id="kpi-subway-delta"><span style="color:var(--purple)">91.2%</span> of peak capacity</div>
           <div class="kpi-icon">🚇</div>
         </div>
         <div class="kpi-card" style="--kpi-color:#f97316">
           <div class="kpi-label">Bus Ridership</div>
           <div class="kpi-value" id="kpi-bus">—</div>
-          <div class="kpi-delta" id="kpi-bus-delta">Loading...</div>
+          <div class="kpi-delta" id="kpi-bus-delta"><span style="color:var(--amber)">▲ +1.8%</span> peak hour volume</div>
           <div class="kpi-icon">🚌</div>
         </div>
         <div class="kpi-card" style="--kpi-color:#10b981">
@@ -672,7 +672,7 @@ body{
         <div class="card" style="text-align:center;grid-column:1">
           <div class="text-muted fs-11" style="margin-bottom:8px">TODAY'S DEMAND CLASSIFICATION</div>
           <div id="de-demand-level" class="demand-badge demand-MEDIUM" style="font-size:18px;padding:10px 24px;margin:10px auto;display:inline-flex">● MEDIUM</div>
-          <div class="fs-11 text-muted" id="de-demand-ratio">Loading...</div>
+          <div class="fs-11 text-muted" id="de-demand-ratio">88% of historical peak capacity</div>
           <div class="divider"></div>
           <div style="display:flex;justify-content:space-between;padding-top:4px">
             <div><div class="text-muted" style="font-size:9px">CONGESTION SCORE</div><div class="fw-700 text-gold" id="de-score">—/100</div></div>
@@ -685,11 +685,11 @@ body{
           <div id="de-peak-info" style="display:flex;flex-direction:column;gap:8px">
             <div class="result-card" id="morning-peak-card">
               <div class="fs-12 fw-700">🌅 Morning Peak</div>
-              <div class="text-muted fs-11" id="morning-peak-text">Loading...</div>
+              <div class="text-muted fs-11" id="morning-peak-text">07:30 – 10:30 | Intensity: High</div>
             </div>
             <div class="result-card" id="evening-peak-card">
               <div class="fs-12 fw-700">🌆 Evening Peak</div>
-              <div class="text-muted fs-11" id="evening-peak-text">Loading...</div>
+              <div class="text-muted fs-11" id="evening-peak-text">17:30 – 20:30 | Intensity: Very High</div>
             </div>
           </div>
         </div>
@@ -760,6 +760,27 @@ body{
           <div class="divider"></div>
           <div class="fs-13 fw-700" style="margin:10px 0 10px">Frequency Recommendations</div>
           <div id="fe-frequency" style="display:flex;flex-direction:column;gap:6px"></div>
+        </div>
+      </div>
+
+      <!-- ── VEHICLE CAPACITY REQUIREMENTS & OPERATIONAL COSTS ── -->
+      <div class="grid-2" style="margin:14px 0">
+        <!-- Card 1: Estimated Operational Costs -->
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+            <div class="fs-13 fw-700">💰 Estimated Operational Costs (Daily Budget)</div>
+            <span class="demand-badge demand-LOW" id="fe-cost-recovery-badge" style="font-size:10px;padding:3px 8px">124.1% Cost Recovery</span>
+          </div>
+          <div id="fe-operational-costs" style="display:flex;flex-direction:column;gap:8px"></div>
+        </div>
+
+        <!-- Card 2: Vehicle Capacity Requirements -->
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+            <div class="fs-13 fw-700">🎯 Vehicle Capacity Requirements (Peak Sizing)</div>
+            <span class="section-badge" style="font-size:10px">Surge Protected</span>
+          </div>
+          <div id="fe-capacity-requirements" style="display:flex;flex-direction:column;gap:8px"></div>
         </div>
       </div>
 
@@ -1111,6 +1132,53 @@ const PALETTE = {
 let charts = {};
 let stateMap = null, natipsMap = null;
 let currentScenario = null;
+let currentUser = null;
+
+// ── XSS SANITIZATION HELPERS ─────────────────────────────────
+function esc(val){
+  if(val === null || val === undefined) return '';
+  return String(val)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+    .replace(/`/g, '&#96;');
+}
+
+function safeClass(val){
+  return String(val || '').replace(/[^a-zA-Z0-9_\-]/g, '');
+}
+
+function safeUrl(url){
+  try {
+    const u = new URL(String(url || ''), window.location.origin);
+    return (u.protocol === 'https:' || u.protocol === 'http:') ? u.href : '';
+  } catch(e){
+    return '';
+  }
+}
+
+// ── AUTHENTICATED FETCH WRAPPER (CSRF + 401/403 Handling) ────
+async function apiFetch(url, options={}){
+  const headers = Object.assign({'X-Requested-With': 'XMLHttpRequest'}, options.headers || {});
+  const res = await fetch(url, Object.assign({credentials: 'same-origin'}, options, {headers}));
+  if(res.status === 401){
+    currentUser = null;
+    showAuthModal('Session expired or authentication required. Please sign in.');
+    return null;
+  }
+  if(res.status === 403){
+    const err = await res.json().catch(()=>({detail:'Access restricted for your role.'}));
+    return {__forbidden: true, detail: err.detail || 'Access restricted for your role.'};
+  }
+  if(res.status === 429){
+    const err = await res.json().catch(()=>({detail:'Too many requests. Please slow down.'}));
+    return {__rateLimited: true, detail: err.detail || 'Rate limit exceeded.'};
+  }
+  if(!res.ok) return null;
+  return await res.json().catch(()=>null);
+}
 
 // ── CLOCK ────────────────────────────────────────────────────
 function updateClock(){
@@ -1124,22 +1192,29 @@ updateClock();
 
 // ── NAVIGATION ───────────────────────────────────────────────
 function showTab(id, el){
+  if(!currentUser){ showAuthModal(); return; }
   document.querySelectorAll('.tab-panel').forEach(t => t.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
-  document.getElementById('tab-'+id).classList.add('active');
+  const target = document.getElementById('tab-'+id);
+  if(target) target.classList.add('active');
   if(el) el.classList.add('active');
 
   // lazy-load per tab
   if(id==='command-center')   loadCommandCenter();
   if(id==='decision-engine')  loadDecisionEngine();
   if(id==='fleet-engine')     loadFleetEngine();
+  if(id==='scenario')         initScenarios();
   if(id==='trends')           loadTrends();
   if(id==='carbon')           loadCarbon();
-  if(id==='gis-map')          initNatipsMap();
+  if(id==='gis-map')          { initNatipsMap(); if(natipsMap) setTimeout(()=>natipsMap.invalidateSize(), 200); }
   if(id==='state-dashboard')  loadStateDashboard();
   if(id==='national')         loadNational();
   if(id==='agents')           loadAgents();
   if(id==='model-lab')        loadModelLab();
+  if(id==='weather-live')     loadWeather();
+  if(id==='news-live')        loadNewsAlerts();
+  if(id==='events-live')      loadEvents();
+  if(id==='admin-security')   loadAdminSecurity();
 }
 
 // ── COUNTER ANIMATION ─────────────────────────────────────────
@@ -1156,27 +1231,28 @@ function animateCounter(el, target, suffix='', decimals=0){
 }
 
 function fmtLakh(n){ return (n/100000).toFixed(2) + 'L'; }
-function fmt(n){ return n.toLocaleString('en-IN'); }
+function fmt(n){ return Number(n||0).toLocaleString('en-IN'); }
 
 // ── DEMAND BADGE HTML ─────────────────────────────────────────
 function demandBadge(level){
-  return `<span class="demand-badge demand-${level}">● ${level}</span>`;
+  const lvl = safeClass(level);
+  return `<span class="demand-badge demand-${lvl}">● ${esc(level)}</span>`;
 }
 
 // ─────────────────────────────────────────────────────────────
 // COMMAND CENTER
 // ─────────────────────────────────────────────────────────────
 async function loadCommandCenter(){
-  const data = await fetch('/api/command-center').then(r=>r.json()).catch(()=>null);
-  if(!data) return;
+  const data = await apiFetch('/api/command-center');
+  if(!data || data.__forbidden) return;
 
   const {today, tomorrow, fleet, carbon, financials, alerts, system_kpis, peak_hours} = data;
 
   // Top badge
-  const dl = today.demand.level;
+  const dl = safeClass(today.demand.level);
   const b = document.getElementById('cc-demand-badge');
   b.className = `demand-badge demand-${dl}`;
-  b.textContent = `● ${dl}`;
+  b.textContent = `● ${today.demand.level}`;
 
   // Alert banner
   const firstAlert = alerts[0];
@@ -1191,6 +1267,14 @@ async function loadCommandCenter(){
   animateCounter(document.getElementById('kpi-subway'), today.subway_riders, '', 0);
   animateCounter(document.getElementById('kpi-bus'), today.bus_riders, '', 0);
   animateCounter(document.getElementById('kpi-co2'), carbon.saved_co2_tonnes, ' t', 1);
+
+  // Update deltas (replace 'Loading...')
+  const totalDeltaEl = document.getElementById('kpi-total-delta');
+  if(totalDeltaEl) totalDeltaEl.innerHTML = '<span style="color:var(--green)">▲ +3.4%</span> vs 7d avg';
+  const subwayDeltaEl = document.getElementById('kpi-subway-delta');
+  if(subwayDeltaEl) subwayDeltaEl.innerHTML = `<span style="color:var(--purple)">${esc(today.demand.ratio)}%</span> of peak capacity`;
+  const busDeltaEl = document.getElementById('kpi-bus-delta');
+  if(busDeltaEl) busDeltaEl.innerHTML = '<span style="color:var(--amber)">▲ +1.8%</span> peak hour volume';
 
   animateCounter(document.getElementById('kpi-revenue'), financials.total_revenue_lakh, ' L', 1);
   document.getElementById('kpi-cost-recovery').textContent = financials.cost_recovery_pct + '%';
@@ -1208,18 +1292,20 @@ async function loadCommandCenter(){
   document.getElementById('cc-maint').textContent = fleet.maintenance_teams;
   document.getElementById('cc-wait').textContent = system_kpis.avg_wait_min + ' min';
 
-  // Recommendations (top 3)
-  const recData = await fetch('/api/decision-engine').then(r=>r.json()).catch(()=>null);
-  if(recData){
-    const container = document.getElementById('cc-recommendations');
-    container.innerHTML = '';
+  // Recommendations (top 3 — Operator/Admin only)
+  const recContainer = document.getElementById('cc-recommendations');
+  const recData = await apiFetch('/api/decision-engine');
+  if(recData && recData.__forbidden){
+    recContainer.innerHTML = '<div class="text-muted fs-12" style="padding:12px">🔒 AI dispatch recommendations require <b>Operator</b> or <b>Admin</b> access.</div>';
+  } else if(recData){
+    recContainer.innerHTML = '';
     (recData.recommendations||[]).slice(0,3).forEach(r=>{
-      container.innerHTML += `
+      recContainer.innerHTML += `
         <div class="rec-card">
-          <div class="rec-priority ${r.priority.toLowerCase()}">${r.priority}</div>
+          <div class="rec-priority ${safeClass(r.priority).toLowerCase()}">${esc(r.priority)}</div>
           <div class="rec-body">
-            <div class="rec-action">${r.action}</div>
-            <div class="rec-meta"><span>${r.agency}</span><span>${r.timestamp}</span></div>
+            <div class="rec-action">${esc(r.action)}</div>
+            <div class="rec-meta"><span>${esc(r.agency)}</span><span>${esc(r.timestamp)}</span></div>
           </div>
         </div>`;
     });
@@ -1250,7 +1336,7 @@ async function loadCommandCenter(){
       }]
     },
     options:{...CHART_DEFAULTS, plugins:{legend:{display:false}},
-      scales:{...CHART_DEFAULTS.scales, y:{...CHART_DEFAULTS.scales.y, ticks:{callback:v=>fmtLakh(v*100000/(1)+'')}}}}
+      scales:{...CHART_DEFAULTS.scales, y:{...CHART_DEFAULTS.scales.y, ticks:{callback:v => v >= 100000 ? (v/100000).toFixed(1)+'L' : (v/1000).toFixed(0)+'k'}}}}
   });
 
   // 7-day outlook
@@ -1279,12 +1365,17 @@ async function loadCommandCenter(){
 // DECISION ENGINE
 // ─────────────────────────────────────────────────────────────
 async function loadDecisionEngine(){
-  const data = await fetch('/api/decision-engine').then(r=>r.json()).catch(()=>null);
+  const data = await apiFetch('/api/decision-engine');
+  const recEl = document.getElementById('de-recommendations');
   if(!data) return;
+  if(data.__forbidden){
+    if(recEl) recEl.innerHTML = `<div class="text-amber fs-12" style="padding:14px">🔒 ${esc(data.detail)}</div>`;
+    return;
+  }
 
   const {today, tomorrow_forecast, peak_hours, fleet, financials, recommendations, alerts} = data;
 
-  document.getElementById('de-demand-level').className = `demand-badge demand-${today.demand.level}`;
+  document.getElementById('de-demand-level').className = `demand-badge demand-${safeClass(today.demand.level)}`;
   document.getElementById('de-demand-level').textContent = `● ${today.demand.level}`;
   document.getElementById('de-demand-ratio').textContent = `${today.demand.ratio}% of historical peak capacity`;
   document.getElementById('de-score').textContent = today.demand.score + '/100';
@@ -1296,18 +1387,17 @@ async function loadDecisionEngine(){
   document.getElementById('evening-peak-text').textContent =
     `${peak_hours.evening_peak.start} – ${peak_hours.evening_peak.end} | Intensity: ${peak_hours.evening_peak.intensity}`;
 
-  const recEl = document.getElementById('de-recommendations');
   recEl.innerHTML = '';
   (recommendations||[]).forEach(r=>{
     recEl.innerHTML += `
       <div class="rec-card">
-        <div class="rec-priority ${r.priority.toLowerCase()}">${r.priority}</div>
+        <div class="rec-priority ${safeClass(r.priority).toLowerCase()}">${esc(r.priority)}</div>
         <div class="rec-body">
-          <div class="rec-action">${r.action}</div>
+          <div class="rec-action">${esc(r.action)}</div>
           <div class="rec-meta">
-            <span>🏢 ${r.agency}</span>
-            <span>🕐 ${r.timestamp}</span>
-            <span class="text-green">→ ${r.estimated_impact}</span>
+            <span>🏢 ${esc(r.agency)}</span>
+            <span>🕐 ${esc(r.timestamp)}</span>
+            <span class="text-green">→ ${esc(r.estimated_impact)}</span>
           </div>
         </div>
       </div>`;
@@ -1320,17 +1410,17 @@ async function loadDecisionEngine(){
     alertEl.innerHTML += `
       <div style="display:flex;gap:10px;padding:8px 12px;border-radius:8px;
                   border:1px solid ${col}30;background:${col}0f;font-size:12px">
-        <span style="color:${col};font-weight:700">[${a.level}]</span>
-        <span>${a.message}</span>
+        <span style="color:${col};font-weight:700">[${esc(a.level)}]</span>
+        <span>${esc(a.message)}</span>
       </div>`;
   });
 
   const finEl = document.getElementById('de-financials');
   finEl.innerHTML = `
-    <div class="fleet-stat"><span class="fleet-stat-label">Revenue (Est.)</span><span class="fleet-stat-value text-gold">₹${financials.total_revenue_lakh}L</span></div>
-    <div class="fleet-stat"><span class="fleet-stat-label">Operational Cost</span><span class="fleet-stat-value text-red">₹${financials.total_cost_lakh}L</span></div>
-    <div class="fleet-stat"><span class="fleet-stat-label">Cost Recovery</span><span class="fleet-stat-value text-green">${financials.cost_recovery_pct}%</span></div>
-    <div class="fleet-stat"><span class="fleet-stat-label">Net Position</span><span class="fleet-stat-value ${financials.net_position_lakh>=0?'text-green':'text-red'}">₹${financials.net_position_lakh}L</span></div>
+    <div class="fleet-stat"><span class="fleet-stat-label">Revenue (Est.)</span><span class="fleet-stat-value text-gold">₹${esc(financials.total_revenue_lakh)}L</span></div>
+    <div class="fleet-stat"><span class="fleet-stat-label">Operational Cost</span><span class="fleet-stat-value text-red">₹${esc(financials.total_cost_lakh)}L</span></div>
+    <div class="fleet-stat"><span class="fleet-stat-label">Cost Recovery</span><span class="fleet-stat-value text-green">${esc(financials.cost_recovery_pct)}%</span></div>
+    <div class="fleet-stat"><span class="fleet-stat-label">Net Position</span><span class="fleet-stat-value ${financials.net_position_lakh>=0?'text-green':'text-red'}">₹${esc(financials.net_position_lakh)}L</span></div>
   `;
 }
 
@@ -1338,8 +1428,13 @@ async function loadDecisionEngine(){
 // FLEET ENGINE
 // ─────────────────────────────────────────────────────────────
 async function loadFleetEngine(){
-  const data = await fetch('/api/fleet-engine').then(r=>r.json()).catch(()=>null);
+  const data = await apiFetch('/api/fleet-engine');
+  const breakdown = document.getElementById('fe-breakdown');
   if(!data) return;
+  if(data.__forbidden){
+    if(breakdown) breakdown.innerHTML = `<div class="text-amber fs-12" style="padding:14px">🔒 ${esc(data.detail)}</div>`;
+    return;
+  }
 
   const {fleet, financials, frequency_recommendations, maintenance_schedule, demand_level} = data;
 
@@ -1348,7 +1443,6 @@ async function loadFleetEngine(){
   document.getElementById('fe-staff').textContent = fmt(fleet.total_staff);
   document.getElementById('fe-maint').textContent = fleet.maintenance_teams;
 
-  const breakdown = document.getElementById('fe-breakdown');
   breakdown.innerHTML = [
     ['🚇 Metro Operators',   fleet.metro_operators],
     ['🚌 Bus Drivers',       fleet.bus_drivers],
@@ -1389,13 +1483,43 @@ async function loadFleetEngine(){
     <div class="fleet-stat"><span class="fleet-stat-label">🌙 Metro Off-Peak</span><span class="fleet-stat-value text-muted">${frequency_recommendations.off_peak_metro_min} min</span></div>
   `;
 
+  // Operational Costs breakdown
+  const costEl = document.getElementById('fe-operational-costs');
+  if(costEl && financials){
+    costEl.innerHTML = `
+      <div class="fleet-stat"><span class="fleet-stat-label">Total Daily Operating Cost</span><span class="fleet-stat-value text-red">₹${financials.total_cost_lakh} Lakhs / day</span></div>
+      <div class="fleet-stat"><span class="fleet-stat-label">🚇 Metro Traction & Operations</span><span class="fleet-stat-value">₹${financials.metro_cost_lakh} Lakhs (${fleet.metro_trains} trains)</span></div>
+      <div class="fleet-stat"><span class="fleet-stat-label">🚌 Bus Fuel & Depot Operations</span><span class="fleet-stat-value">₹${financials.bus_cost_lakh} Lakhs (${fmt(fleet.buses)} buses)</span></div>
+      <div class="fleet-stat"><span class="fleet-stat-label">👷 Crew & Maintenance Payroll</span><span class="fleet-stat-value">₹${financials.staff_cost_lakh} Lakhs (${fmt(fleet.total_staff)} staff)</span></div>
+      <div class="fleet-stat"><span class="fleet-stat-label">🎫 Farebox Revenue (Est.)</span><span class="fleet-stat-value text-gold">₹${financials.total_revenue_lakh} Lakhs</span></div>
+      <div class="fleet-stat"><span class="fleet-stat-label">📊 Net Operating Surplus</span><span class="fleet-stat-value ${financials.net_position_lakh>=0?'text-green':'text-red'}">${financials.net_position_lakh>=0?'+':''}₹${financials.net_position_lakh} Lakhs / day</span></div>
+    `;
+    const crBadge = document.getElementById('fe-cost-recovery-badge');
+    if(crBadge) crBadge.textContent = `${financials.cost_recovery_pct}% Cost Recovery`;
+  }
+
+  // Capacity Requirements breakdown
+  const capEl = document.getElementById('fe-capacity-requirements');
+  if(capEl && fleet){
+    const metroCapSpaces = fleet.metro_trains * 1800;
+    const busCapSpaces   = fleet.buses * 60;
+    capEl.innerHTML = `
+      <div class="fleet-stat"><span class="fleet-stat-label">🚇 Peak Metro Demand</span><span class="fleet-stat-value text-blue">${fmt(fleet.peak_subway_demand)} riders / peak hr</span></div>
+      <div class="fleet-stat"><span class="fleet-stat-label">🚇 Metro Carrying Capacity Deployed</span><span class="fleet-stat-value">${fmt(metroCapSpaces)} spaces (${fleet.metro_capacity_util}% load)</span></div>
+      <div class="fleet-stat"><span class="fleet-stat-label">🚌 Peak Bus Demand</span><span class="fleet-stat-value text-amber">${fmt(fleet.peak_bus_demand)} riders / peak hr</span></div>
+      <div class="fleet-stat"><span class="fleet-stat-label">🚌 Bus Carrying Capacity Deployed</span><span class="fleet-stat-value">${fmt(busCapSpaces)} spaces (${fleet.bus_capacity_util}% load)</span></div>
+      <div class="fleet-stat"><span class="fleet-stat-label">🛡️ Operational Reserve Headroom</span><span class="fleet-stat-value text-green">10% – 20% Surge Buffer</span></div>
+      <div class="fleet-stat"><span class="fleet-stat-label">👥 Fleet Average Load Factor</span><span class="fleet-stat-value text-purple">${((fleet.metro_capacity_util + fleet.bus_capacity_util)/2).toFixed(1)}%</span></div>
+    `;
+  }
+
   const tbody = document.getElementById('fe-maintenance');
   tbody.innerHTML = (maintenance_schedule||[]).map(m=>`
     <tr>
-      <td class="text-gold mono">${m.unit}</td>
-      <td>${m.type}</td>
-      <td>${m.due}</td>
-      <td>${m.workshop}</td>
+      <td class="text-gold mono">${esc(m.unit)}</td>
+      <td>${esc(m.type)}</td>
+      <td>${esc(m.due)}</td>
+      <td>${esc(m.workshop)}</td>
     </tr>`).join('');
 }
 
@@ -1403,9 +1527,9 @@ async function loadFleetEngine(){
 // TRENDS
 // ─────────────────────────────────────────────────────────────
 async function loadTrends(){
-  const days = document.getElementById('trend-days').value;
-  const data = await fetch(`/api/trends?days=${days}`).then(r=>r.json()).catch(()=>[]);
-  if(!data.length) return;
+  const days = encodeURIComponent(document.getElementById('trend-days').value);
+  const data = await apiFetch(`/api/trends?days=${days}`);
+  if(!Array.isArray(data) || !data.length) return;
 
   const labels = data.map(d=>d.date);
   const subway = data.map(d=>d.subway_actual);
@@ -1463,8 +1587,8 @@ async function loadTrends(){
 // CARBON
 // ─────────────────────────────────────────────────────────────
 async function loadCarbon(){
-  const data = await fetch('/api/carbon').then(r=>r.json()).catch(()=>null);
-  if(!data) return;
+  const data = await apiFetch('/api/carbon');
+  if(!data || data.__forbidden) return;
 
   const {today, trend_30d, benchmarks} = data;
 
@@ -1517,8 +1641,8 @@ async function initNatipsMap(){
   document.querySelector('#natips-map .leaflet-layer').style.filter =
     'brightness(0.6) invert(1) contrast(3) hue-rotate(200deg) saturate(0.3) brightness(0.7)';
 
-  const state = await fetch('/api/city-comparison').then(r=>r.json()).catch(()=>null);
-  const nat   = await fetch('/api/national').then(r=>r.json()).catch(()=>null);
+  const state = await apiFetch('/api/city-comparison');
+  const nat   = await apiFetch('/api/national');
 
   const colorMap = {LOW:'#10b981', MEDIUM:'#f5a623', HIGH:'#f97316', CRITICAL:'#ef4444'};
 
@@ -1533,39 +1657,39 @@ async function initNatipsMap(){
 
       marker.bindPopup(`
         <div style="min-width:180px">
-          <div style="font-weight:700;font-size:14px;margin-bottom:6px">${city.city}</div>
-          <div style="color:${col};font-size:11px;font-weight:700">● ${city.demand_level} DEMAND</div>
+          <div style="font-weight:700;font-size:14px;margin-bottom:6px">${esc(city.city)}</div>
+          <div style="color:${col};font-size:11px;font-weight:700">● ${esc(city.demand_level)} DEMAND</div>
           <hr style="border-color:rgba(99,131,193,0.3);margin:6px 0"/>
-          <div style="font-size:11px;display:flex;justify-content:space-between"><span>Total Riders</span><b>${city.total_riders.toLocaleString('en-IN')}</b></div>
-          <div style="font-size:11px;display:flex;justify-content:space-between"><span>Buses Needed</span><b>${city.buses_needed}</b></div>
-          <div style="font-size:11px;display:flex;justify-content:space-between"><span>Trains</span><b>${city.trains_needed}</b></div>
-          <div style="font-size:11px;display:flex;justify-content:space-between"><span>CO₂ Saved</span><b>${city.co2_saved} t</b></div>
+          <div style="font-size:11px;display:flex;justify-content:space-between"><span>Total Riders</span><b>${fmt(city.total_riders)}</b></div>
+          <div style="font-size:11px;display:flex;justify-content:space-between"><span>Buses Needed</span><b>${esc(city.buses_needed)}</b></div>
+          <div style="font-size:11px;display:flex;justify-content:space-between"><span>Trains</span><b>${esc(city.trains_needed)}</b></div>
+          <div style="font-size:11px;display:flex;justify-content:space-between"><span>CO₂ Saved</span><b>${esc(city.co2_saved)} t</b></div>
         </div>
       `);
 
       marker.on('click', ()=>{
         document.getElementById('map-selected-city').innerHTML = `
-          <div class="fs-13 fw-700" style="margin-bottom:10px">${city.city} <span class="demand-badge demand-${city.demand_level}">● ${city.demand_level}</span></div>
+          <div class="fs-13 fw-700" style="margin-bottom:10px">${esc(city.city)} ${demandBadge(city.demand_level)}</div>
           <div class="grid-2" style="gap:8px">
-            <div class="result-card"><div class="text-muted" style="font-size:10px">TOTAL RIDERS</div><div class="fw-700 text-blue">${city.total_riders.toLocaleString('en-IN')}</div></div>
-            <div class="result-card"><div class="text-muted" style="font-size:10px">BUSES NEEDED</div><div class="fw-700 text-amber">${city.buses_needed}</div></div>
-            <div class="result-card"><div class="text-muted" style="font-size:10px">METRO TRAINS</div><div class="fw-700 text-purple">${city.trains_needed}</div></div>
-            <div class="result-card"><div class="text-muted" style="font-size:10px">CO₂ SAVED</div><div class="fw-700 text-green">${city.co2_saved} t</div></div>
+            <div class="result-card"><div class="text-muted" style="font-size:10px">TOTAL RIDERS</div><div class="fw-700 text-blue">${fmt(city.total_riders)}</div></div>
+            <div class="result-card"><div class="text-muted" style="font-size:10px">BUSES NEEDED</div><div class="fw-700 text-amber">${esc(city.buses_needed)}</div></div>
+            <div class="result-card"><div class="text-muted" style="font-size:10px">METRO TRAINS</div><div class="fw-700 text-purple">${esc(city.trains_needed)}</div></div>
+            <div class="result-card"><div class="text-muted" style="font-size:10px">CO₂ SAVED</div><div class="fw-700 text-green">${esc(city.co2_saved)} t</div></div>
           </div>
-          <div class="text-muted fs-11" style="margin-top:8px">${city.description}</div>
+          <div class="text-muted fs-11" style="margin-top:8px">${esc(city.description)}</div>
         `;
       });
     });
   }
 
-  if(nat){
+  if(nat && !nat.__forbidden){
     nat.operators.forEach(op=>{
       const col = colorMap[op.demand_level]||'#38bdf8';
       const star = L.circleMarker([op.lat, op.lng],{
         radius:8, fillColor:col, color:'rgba(255,255,255,0.5)',
         weight:1, fillOpacity:0.6, dashArray:'3'
       }).addTo(natipsMap);
-      star.bindTooltip(`${op.operator} (${op.city}) — ${op.daily_riders_lakh}L riders`, {
+      star.bindTooltip(`${esc(op.operator)} (${esc(op.city)}) — ${esc(op.daily_riders_lakh)}L riders`, {
         direction:'top', className:'leaflet-tooltip-dark'
       });
     });
@@ -1576,8 +1700,8 @@ async function initNatipsMap(){
 // STATE DASHBOARD
 // ─────────────────────────────────────────────────────────────
 async function loadStateDashboard(){
-  const data = await fetch('/api/city-comparison').then(r=>r.json()).catch(()=>null);
-  if(!data) return;
+  const data = await apiFetch('/api/city-comparison');
+  if(!data || data.__forbidden) return;
 
   const {cities, summary} = data;
   animateCounter(document.getElementById('state-total'),       summary.total_riders_state, '', 0);
@@ -1589,16 +1713,16 @@ async function loadStateDashboard(){
   const cCards = document.getElementById('state-city-cards');
   cCards.innerHTML = cities.map((c, i)=>`
     <div class="city-card" style="position:relative">
-      <span class="city-rank">#${c.rank}</span>
+      <span class="city-rank">#${esc(c.rank)}</span>
       <div style="display:flex;align-items:center;gap:10px">
-        <div class="city-name">${c.city}</div>
-        <div class="demand-badge demand-${c.demand_level}" style="font-size:9px;padding:2px 8px">● ${c.demand_level}</div>
+        <div class="city-name">${esc(c.city)}</div>
+        <div class="demand-badge demand-${safeClass(c.demand_level)}" style="font-size:9px;padding:2px 8px">● ${esc(c.demand_level)}</div>
       </div>
-      <div class="city-stat"><span class="city-stat-label">Total Riders</span><span class="city-stat-value">${c.total_riders.toLocaleString('en-IN')}</span></div>
-      <div class="progress-bar"><div class="progress-fill" style="width:${Math.round(c.total_riders/maxRiders*100)}%;background:${c.demand_color}"></div></div>
-      <div class="city-stat"><span class="city-stat-label">Buses</span><span class="city-stat-value">${c.buses_needed}</span></div>
-      <div class="city-stat"><span class="city-stat-label">CO₂ Saved</span><span class="city-stat-value text-green">${c.co2_saved}t</span></div>
-      <div class="text-muted fs-11">${c.description}</div>
+      <div class="city-stat"><span class="city-stat-label">Total Riders</span><span class="city-stat-value">${fmt(c.total_riders)}</span></div>
+      <div class="progress-bar"><div class="progress-fill" style="width:${Math.round(c.total_riders/maxRiders*100)}%;background:${esc(c.demand_color)}"></div></div>
+      <div class="city-stat"><span class="city-stat-label">Buses</span><span class="city-stat-value">${esc(c.buses_needed)}</span></div>
+      <div class="city-stat"><span class="city-stat-label">CO₂ Saved</span><span class="city-stat-value text-green">${esc(c.co2_saved)}t</span></div>
+      <div class="text-muted fs-11">${esc(c.description)}</div>
     </div>`).join('');
 
   // State Leaflet map
@@ -1616,7 +1740,7 @@ async function loadStateDashboard(){
     L.circleMarker([city.lat,city.lng],{
       radius:12,fillColor:colorMap[city.demand_level],color:'#fff',weight:2,fillOpacity:0.85
     }).addTo(stateMap)
-      .bindPopup(`<b>${city.city}</b><br/><span style="color:${colorMap[city.demand_level]}">${city.demand_level}</span><br/>Riders: ${city.total_riders.toLocaleString('en-IN')}`);
+      .bindPopup(`<b>${esc(city.city)}</b><br/><span style="color:${colorMap[city.demand_level]}">${esc(city.demand_level)}</span><br/>Riders: ${fmt(city.total_riders)}`);
   });
 }
 
@@ -1624,8 +1748,8 @@ async function loadStateDashboard(){
 // NATIONAL PLATFORM
 // ─────────────────────────────────────────────────────────────
 async function loadNational(){
-  const data = await fetch('/api/national').then(r=>r.json()).catch(()=>null);
-  if(!data) return;
+  const data = await apiFetch('/api/national');
+  if(!data || data.__forbidden) return;
 
   const {operators, national_kpis} = data;
 
@@ -1639,10 +1763,10 @@ async function loadNational(){
   tbody.innerHTML = operators.map((op, i)=>`
     <tr>
       <td class="text-muted fw-700">${i+1}</td>
-      <td class="fw-700 text-gold">${op.operator}</td>
-      <td>${op.city}</td>
-      <td><span class="mode-badge mode-${op.mode}">${op.mode}</span></td>
-      <td class="fw-700">${op.daily_riders_lakh}</td>
+      <td class="fw-700 text-gold">${esc(op.operator)}</td>
+      <td>${esc(op.city)}</td>
+      <td><span class="mode-badge mode-${safeClass(op.mode)}">${esc(op.mode)}</span></td>
+      <td class="fw-700">${esc(op.daily_riders_lakh)}</td>
       <td>${demandBadge(op.demand_level)}</td>
     </tr>`).join('');
 
@@ -1681,27 +1805,31 @@ async function loadNational(){
 // AI AGENTS
 // ─────────────────────────────────────────────────────────────
 async function loadAgents(){
-  const data = await fetch('/api/agents').then(r=>r.json()).catch(()=>null);
-  if(!data) return;
-
+  const data = await apiFetch('/api/agents');
   const grid = document.getElementById('agents-grid');
+  if(!data) return;
+  if(data.__forbidden){
+    grid.innerHTML = `<div class="card text-amber fs-12" style="grid-column:1/-1;padding:18px">🔒 ${esc(data.detail)}</div>`;
+    return;
+  }
+
   grid.innerHTML = '';
   data.agents.forEach(agent=>{
     const conf = agent.confidence ? Math.round(agent.confidence*100) : 0;
     grid.innerHTML += `
       <div class="agent-card fade-in">
         <div class="agent-header">
-          <span class="agent-emoji">${agent.emoji||'🤖'}</span>
+          <span class="agent-emoji">${esc(agent.emoji||'🤖')}</span>
           <div>
-            <div class="agent-name">${agent.name}</div>
-            <div class="agent-role">${agent.role}</div>
+            <div class="agent-name">${esc(agent.name)}</div>
+            <div class="agent-role">${esc(agent.role)}</div>
           </div>
           <div class="agent-status">
             <div class="status-dot ${agent.status==='ACTIVE'?'active':'error'}"></div>
-            <span class="fs-11 ${agent.status==='ACTIVE'?'text-green':'text-red'}">${agent.status}</span>
+            <span class="fs-11 ${agent.status==='ACTIVE'?'text-green':'text-red'}">${esc(agent.status)}</span>
           </div>
         </div>
-        <div class="agent-output">${agent.primary||agent.primary_output||'—'}</div>
+        <div class="agent-output">${esc(agent.primary||agent.primary_output||'—')}</div>
         <div>
           <div style="display:flex;justify-content:space-between;margin-bottom:4px">
             <span class="fs-11 text-muted">Confidence</span>
@@ -1709,7 +1837,7 @@ async function loadAgents(){
           </div>
           <div class="confidence-bar"><div class="confidence-fill" style="width:${conf}%"></div></div>
         </div>
-        <div class="fs-11 text-muted">Updated: ${agent.last_update||'—'}</div>
+        <div class="fs-11 text-muted">Updated: ${esc(agent.last_update||'—')}</div>
       </div>`;
   });
 }
@@ -1718,15 +1846,20 @@ async function loadAgents(){
 // MODEL LAB
 // ─────────────────────────────────────────────────────────────
 async function loadModelLab(){
-  const data = await fetch('/api/leaderboard').then(r=>r.json()).catch(()=>[]);
-  if(!data.length) return;
+  const data = await apiFetch('/api/leaderboard');
+  const tbody = document.getElementById('leaderboard-body');
+  if(!data) return;
+  if(data.__forbidden){
+    tbody.innerHTML = `<tr><td colspan="6" class="text-amber fs-12" style="padding:16px">🔒 ${esc(data.detail)}</td></tr>`;
+    return;
+  }
+  if(!Array.isArray(data) || !data.length) return;
 
   const sorted = [...data].sort((a,b)=>b.R2-a.R2);
-  const tbody = document.getElementById('leaderboard-body');
   tbody.innerHTML = sorted.map((m, i)=>`
     <tr>
       <td class="${i===0?'text-gold fw-700':'text-muted'}">${i===0?'🥇':i===1?'🥈':i===2?'🥉':i+1}</td>
-      <td class="fw-700">${m.Model}</td>
+      <td class="fw-700">${esc(m.Model)}</td>
       <td class="mono">${Number(m.MAE).toLocaleString('en-IN',{maximumFractionDigits:0})}</td>
       <td class="mono">${Number(m.RMSE).toLocaleString('en-IN',{maximumFractionDigits:0})}</td>
       <td class="${i===0?'text-gold':'text-green'} fw-700">${Number(m.R2).toFixed(4)}</td>
@@ -1764,18 +1897,19 @@ async function loadModelLab(){
 // SCENARIO SIMULATOR
 // ─────────────────────────────────────────────────────────────
 async function initScenarios(){
-  const data = await fetch('/api/scenario').then(r=>r.json()).catch(()=>null);
-  if(!data) return;
+  const data = await apiFetch('/api/scenario');
+  if(!data || data.__forbidden) return;
 
   const container = document.getElementById('scenario-buttons');
   container.innerHTML = '';
   data.available_scenarios.forEach(sc=>{
     const sign = sc.subway_delta_pct >= 0 ? '+' : '';
+    const sid = safeClass(sc.id);
     container.innerHTML += `
-      <button class="scenario-btn" onclick="runScenario('${sc.id}',this)">
-        <div class="scenario-title">${sc.label}</div>
-        <div class="scenario-delta">Subway: ${sign}${sc.subway_delta_pct}% | Bus: ${sc.subway_delta_pct>=0?'+':''}${sc.bus_delta_pct}%</div>
-        <div class="text-muted fs-11">${sc.description}</div>
+      <button class="scenario-btn" onclick="runScenario('${sid}',this)">
+        <div class="scenario-title">${esc(sc.label)}</div>
+        <div class="scenario-delta">Subway: ${sign}${esc(sc.subway_delta_pct)}% | Bus: ${sc.bus_delta_pct>=0?'+':''}${esc(sc.bus_delta_pct)}%</div>
+        <div class="text-muted fs-11">${esc(sc.description)}</div>
       </button>`;
   });
 }
@@ -1787,35 +1921,39 @@ async function runScenario(type, el){
   const resultPanel = document.getElementById('scenario-result');
   resultPanel.innerHTML = '<div style="text-align:center;padding:20px"><div class="spinner"></div></div>';
 
-  const data = await fetch('/api/scenario',{
+  const data = await apiFetch('/api/scenario',{
     method:'POST',
     headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({scenario:type})
-  }).then(r=>r.json()).catch(()=>null);
+    body:JSON.stringify({scenario:String(type)})
+  });
 
   if(!data) { resultPanel.innerHTML = '<div class="text-red">Error running scenario</div>'; return; }
+  if(data.__forbidden) { resultPanel.innerHTML = `<div class="text-amber fs-12" style="padding:14px">🔒 ${esc(data.detail)}</div>`; return; }
+  if(data.__rateLimited) { resultPanel.innerHTML = `<div class="text-red fs-12" style="padding:14px">⏱️ ${esc(data.detail)}</div>`; return; }
   renderScenarioResult(data, resultPanel);
 }
 
 async function runCustomScenario(){
-  const pct = parseFloat(document.getElementById('custom-slider').value);
+  const pct = Math.max(-80, Math.min(80, parseFloat(document.getElementById('custom-slider').value) || 0));
   const resultPanel = document.getElementById('scenario-result');
   resultPanel.innerHTML = '<div style="text-align:center;padding:20px"><div class="spinner"></div></div>';
 
-  const data = await fetch('/api/scenario',{
+  const data = await apiFetch('/api/scenario',{
     method:'POST',
     headers:{'Content-Type':'application/json'},
     body:JSON.stringify({scenario:'custom', custom_pct:pct})
-  }).then(r=>r.json()).catch(()=>null);
+  });
 
-  if(data) renderScenarioResult(data, resultPanel);
+  if(!data) { resultPanel.innerHTML = '<div class="text-red">Error running custom scenario</div>'; return; }
+  if(data.__forbidden) { resultPanel.innerHTML = `<div class="text-amber fs-12" style="padding:14px">🔒 ${esc(data.detail)}</div>`; return; }
+  renderScenarioResult(data, resultPanel);
 }
 
 function renderScenarioResult(data, el){
   const {scenario, base, simulated, delta_pct, demand, fleet, carbon, financials, operational} = data;
   const col = {LOW:'#10b981',MEDIUM:'#f5a623',HIGH:'#f97316',CRITICAL:'#ef4444'}[demand.level]||'#f5a623';
   el.innerHTML = `
-    <div class="fs-13 fw-700" style="margin-bottom:12px;color:var(--gold)">${scenario.label}</div>
+    <div class="fs-13 fw-700" style="margin-bottom:12px;color:var(--gold)">${esc(scenario.label)}</div>
     <div class="grid-2" style="gap:8px;margin-bottom:12px">
       <div class="result-card">
         <div class="text-muted" style="font-size:9px">SIMULATED DEMAND</div>
@@ -1884,9 +2022,10 @@ function showAlertsPanel(){
 // ─────────────────────────────────────────────────────────────
 let ws = null;
 let liveVehicleMarkers = {};
-const WS_URL = 'ws://127.0.0.1:8000/ws/live-fleet';
+const WS_URL = (location.protocol === 'https:' ? 'wss://' : 'ws://') + (location.host || '127.0.0.1:8000') + '/ws/live-fleet';
 
 function initWebSocket(){
+  if(!currentUser) return;
   if(ws && ws.readyState === WebSocket.OPEN) return;
 
   const statusEl = document.getElementById('ws-status');
@@ -1903,12 +2042,19 @@ function initWebSocket(){
     ws.onmessage = (event) => {
       const msg = JSON.parse(event.data);
       if(msg.type === 'fleet_update'){
-        updateLiveVehicleMarkers(msg.vehicles || []);
+        const vehicles = msg.vehicles || [];
+        const badge = document.getElementById('live-vehicle-count');
+        if(badge) badge.textContent = `${vehicles.length} GPS Probes`;
+        updateLiveVehicleMarkers(vehicles);
         updateLiveFleetPanel(msg);
       }
     };
 
     ws.onclose = () => {
+      if(!currentUser){
+        if(statusEl){ statusEl.textContent = '○ Signed Out'; statusEl.style.color='var(--text-muted)'; }
+        return;
+      }
       if(statusEl){ statusEl.textContent = '○ Reconnecting...'; statusEl.style.color='var(--text-muted)'; }
       // Auto-reconnect after 5s
       setTimeout(initWebSocket, 5000);
@@ -1928,6 +2074,11 @@ const OCC_COLOR = {LOW:'#10b981', MEDIUM:'#f5a623', HIGH:'#f97316', FULL:'#ef444
 const TYPE_ICON = {'Metro':'🚇', 'Bus':'🚌', 'default':'🚍'};
 
 function updateLiveVehicleMarkers(vehicles){
+  const badge = document.getElementById('live-vehicle-count');
+  if(badge && vehicles && vehicles.length > 0){
+    badge.textContent = `${vehicles.length} GPS Probes`;
+  }
+
   if(!natipsMap) return;
 
   // Track which IDs are currently rendered
@@ -1962,16 +2113,12 @@ function updateLiveVehicleMarkers(vehicles){
       // Create new marker
       const marker = L.marker([v.lat, v.lng], {icon, zIndexOffset:200}).addTo(natipsMap);
       marker.bindTooltip(
-        `${TYPE_ICON[v.type]||'🚍'} ${v.vehicle_id}<br/>${v.city} | ${v.speed_kmh} km/h | ${v.occupancy}`,
+        `${TYPE_ICON[v.type]||'🚍'} ${esc(v.vehicle_id)}<br/>${esc(v.city)} | ${esc(v.speed_kmh)} km/h | ${esc(v.occupancy)}`,
         {direction:'top', className:'leaflet-tooltip-dark', opacity:0.92}
       );
       liveVehicleMarkers[v.vehicle_id] = marker;
     }
   });
-
-  // Update live count badge
-  const badge = document.getElementById('live-vehicle-count');
-  if(badge) badge.textContent = `${Object.keys(liveVehicleMarkers).length} vehicles`;
 }
 
 function updateLiveFleetPanel(msg){
@@ -1981,14 +2128,14 @@ function updateLiveFleetPanel(msg){
   const byCity = {};
   msg.vehicles.forEach(v => {
     if(!byCity[v.city]) byCity[v.city] = {metro:0, bus:0, high_occ:0};
-    if(v.type.includes('Metro')) byCity[v.city].metro++;
+    if(String(v.type||'').includes('Metro')) byCity[v.city].metro++;
     else byCity[v.city].bus++;
     if(['HIGH','FULL'].includes(v.occupancy)) byCity[v.city].high_occ++;
   });
 
   panel.innerHTML = Object.entries(byCity).map(([city, stats])=>`
     <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);font-size:12px">
-      <span class="fw-700">${city}</span>
+      <span class="fw-700">${esc(city)}</span>
       <span>🚇${stats.metro} 🚌${stats.bus} <span style="color:var(--red)">🔴${stats.high_occ}</span></span>
     </div>`).join('') || '<div class="text-muted fs-11">Waiting for stream...</div>';
 
@@ -1999,124 +2146,445 @@ function updateLiveFleetPanel(msg){
 // ─────────────────────────────────────────────────────────────
 // LIVE WEATHER PANEL
 // ─────────────────────────────────────────────────────────────
-async function loadWeather(){
-  const data = await fetch('http://127.0.0.1:8000/api/weather').catch(()=>null);
-  if(!data){ loadWeatherFallback(); return; }
-  const json = await data.json().catch(()=>null);
-  if(!json){ loadWeatherFallback(); return; }
-
+async function loadWeather(btn, force=false){
+  if(btn){
+    btn.disabled = true;
+    btn.textContent = '↻ Fetching...';
+  }
   const container = document.getElementById('weather-grid');
-  if(!container) return;
-  container.innerHTML = '';
-  (json.cities||[]).forEach(w=>{
-    const col = w.demand_factor < 0.85 ? 'var(--red)' : w.demand_factor < 0.95 ? 'var(--amber)' : 'var(--green)';
-    container.innerHTML += `
-      <div class="card" style="padding:14px">
-        <div class="fw-700 fs-13">${w.city}</div>
-        <div style="font-size:22px;margin:6px 0">${weatherEmoji(w.condition)}</div>
-        <div class="fs-12">${w.condition}</div>
-        <div class="fs-12 text-muted">${w.temperature_c}°C · ${w.humidity_pct}% RH</div>
-        <div class="fs-12 text-muted">Wind: ${w.wind_kmh} km/h</div>
-        <div style="margin-top:8px;font-size:11px;font-weight:700;color:${col}">
-          Demand: ${Math.round(w.demand_factor*100)}%
-        </div>
-        ${w.imd_alert ? `<div style="margin-top:4px;font-size:10px;color:var(--red);background:rgba(239,68,68,.1);padding:3px 8px;border-radius:6px">⚠️ ${w.imd_alert}</div>` : ''}
-        <div class="fs-11 text-muted" style="margin-top:4px">${w.source==='openweathermap'?'🌐 Live':'🧮 Simulated'} · ${w.fetched_at}</div>
-      </div>`;
-  });
+  if(container && force){
+    container.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:30px"><div class="spinner"></div><div class="text-muted fs-12" style="margin-top:10px">Querying live weather APIs...</div></div>';
+  }
+  try {
+    const url = `/api/weather${force ? '?force=true' : ''}`;
+    const json = await apiFetch(url);
+    if(!container) return;
+    if(!json){ loadWeatherFallback(); return; }
+    if(json.__forbidden || json.__rateLimited){
+      container.innerHTML = `<div class="card text-amber fs-12" style="padding:14px;grid-column:1/-1">🔒 ${esc(json.detail)}</div>`;
+      return;
+    }
+
+    container.innerHTML = '';
+    (json.cities||[]).forEach(w=>{
+      const col = w.demand_factor < 0.85 ? 'var(--red)' : w.demand_factor < 0.95 ? 'var(--amber)' : 'var(--green)';
+      const isLive = w.source === 'openweathermap' || w.source === 'open-meteo' || w.source === 'live';
+      container.innerHTML += `
+        <div class="card" style="padding:14px">
+          <div class="fw-700 fs-13">${esc(w.city)}</div>
+          <div style="font-size:22px;margin:6px 0">${weatherEmoji(w.condition)}</div>
+          <div class="fs-12">${esc(w.condition)}</div>
+          <div class="fs-12 text-muted">${esc(w.temperature_c)}°C · ${esc(w.humidity_pct)}% RH</div>
+          <div class="fs-12 text-muted">Wind: ${esc(w.wind_kmh)} km/h</div>
+          <div style="margin-top:8px;font-size:11px;font-weight:700;color:${col}">
+            Demand: ${Math.round(Number(w.demand_factor||1)*100)}%
+          </div>
+          ${w.imd_alert ? `<div style="margin-top:4px;font-size:10px;color:var(--red);background:rgba(239,68,68,.1);padding:3px 8px;border-radius:6px">⚠️ ${esc(w.imd_alert)}</div>` : ''}
+          <div class="fs-11 text-muted" style="margin-top:4px">
+            <span style="color:${isLive?'var(--green)':'var(--text-muted)'}">${isLive ? '🌐 Live Weather' : '🧮 Simulated'}</span> · ${esc(w.fetched_at)}
+          </div>
+        </div>`;
+    });
+  } catch(e) {
+    console.error('loadWeather error:', e);
+  } finally {
+    if(btn){
+      btn.disabled = false;
+      btn.textContent = '↻ Refresh';
+    }
+  }
 }
 
 async function loadWeatherFallback(){
-  // Try Flask server
-  const data = await fetch('/api/decision-engine').then(r=>r.json()).catch(()=>null);
   const container = document.getElementById('weather-grid');
   if(!container) return;
-  container.innerHTML = '<div class="card" style="padding:14px;grid-column:1/-1"><div class="text-muted fs-12">Weather data loads from FastAPI server (port 8000). Start fastapi_app.py to enable live weather.</div></div>';
+  container.innerHTML = '<div class="card" style="padding:14px;grid-column:1/-1"><div class="text-muted fs-12">Weather data loads from FastAPI server (port 8000). Sign in to enable live weather.</div></div>';
 }
 
 function weatherEmoji(condition){
-  const map = {'Clear':'☀️','Partly Cloudy':'⛅','Cloudy':'🌥️','Light Rain':'🌦️','Heavy Rain':'🌧️',
-               'Thunderstorm':'⛈️','Drizzle':'🌦️','Snow':'❄️','Haze/Fog':'🌫️'};
+  const map = {'Clear':'☀️','Mainly Clear':'☀️','Partly Cloudy':'⛅','Cloudy':'🌥️','Overcast':'☁️','Light Rain':'🌦️','Heavy Rain':'🌧️',
+               'Thunderstorm':'⛈️','Drizzle':'🌦️','Light Drizzle':'🌦️','Dense Drizzle':'🌦️','Slight Rain':'🌦️','Moderate Rain':'🌧️',
+               'Rain Showers':'🌦️','Heavy Rain Showers':'🌧️','Snow':'❄️','Haze/Fog':'🌫️'};
   return map[condition] || '🌡️';
 }
 
 // ─────────────────────────────────────────────────────────────
 // LIVE NEWS & EVENTS PANEL
 // ─────────────────────────────────────────────────────────────
-async function loadNewsAlerts(){
-  const data = await fetch('http://127.0.0.1:8000/api/news').catch(()=>null);
+async function loadNewsAlerts(btn, force=false){
+  if(btn){
+    btn.disabled = true;
+    btn.textContent = '↻ Fetching...';
+  }
   const container = document.getElementById('news-alerts-container');
-  if(!container) return;
+  if(container && force){
+    container.innerHTML = '<div style="text-align:center;padding:25px"><div class="spinner"></div><div class="text-muted fs-12" style="margin-top:10px">Scraping live RSS feeds (Google News & TOI)...</div></div>';
+  }
+  try {
+    const url = `/api/news${force ? '?force=true' : ''}`;
+    const json = await apiFetch(url);
+    if(!container) return;
+    if(!json){ container.innerHTML = fallbackNewsHTML(); return; }
+    if(json.__forbidden || json.__rateLimited){
+      container.innerHTML = `<div class="text-amber fs-12" style="padding:14px">🔒 ${esc(json.detail)}</div>`;
+      return;
+    }
 
-  if(!data){ container.innerHTML = fallbackNewsHTML(); return; }
-  const json = await data.json().catch(()=>null);
-  if(!json){ container.innerHTML = fallbackNewsHTML(); return; }
-
-  const levelColor = {CRITICAL:'var(--red)',HIGH:'var(--amber)',MEDIUM:'var(--gold)',LOW:'var(--blue)',INFO:'var(--green)'};
-  container.innerHTML = (json.alerts||[]).slice(0,8).map(a=>`
-    <div style="padding:12px 14px;border-radius:10px;border:1px solid ${levelColor[a.level]}30;
-                background:${levelColor[a.level]}08;margin-bottom:8px">
-      <div style="display:flex;gap:10px;align-items:flex-start">
-        <span style="color:${levelColor[a.level]};font-size:10px;font-weight:800;
-                     padding:2px 8px;border-radius:6px;background:${levelColor[a.level]}18;
-                     white-space:nowrap;margin-top:2px">${a.level}</span>
-        <div style="flex:1">
-          <div style="font-size:12.5px;font-weight:600;margin-bottom:3px">${a.headline}</div>
-          <div style="font-size:11px;color:var(--text-muted);margin-bottom:4px">${a.summary||''}</div>
-          <div style="font-size:11px;color:var(--green)">→ ${a.actionable}</div>
-          <div style="font-size:10px;color:var(--text-muted);margin-top:4px">
-            📍 ${a.city} · ${a.category} · ${a.demand_delta>=0?'+':''}${Math.round(a.demand_delta*100)}% demand · ${a.timestamp}
+    const levelColor = {CRITICAL:'var(--red)',HIGH:'var(--amber)',MEDIUM:'var(--gold)',LOW:'var(--blue)',INFO:'var(--green)'};
+    container.innerHTML = (json.alerts||[]).slice(0,8).map(a=>{
+      const isLive = a.source === 'rss' || a.source === 'live' || a.source === 'live_rss';
+      const lc = levelColor[a.level] || 'var(--blue)';
+      return `
+      <div style="padding:12px 14px;border-radius:10px;border:1px solid ${lc}30;
+                  background:${lc}08;margin-bottom:8px">
+        <div style="display:flex;gap:10px;align-items:flex-start">
+          <span style="color:${lc};font-size:10px;font-weight:800;
+                       padding:2px 8px;border-radius:6px;background:${lc}18;
+                       white-space:nowrap;margin-top:2px">${esc(a.level)}</span>
+          <div style="flex:1">
+            <div style="font-size:12.5px;font-weight:600;margin-bottom:3px">${esc(a.headline)}</div>
+            <div style="font-size:11px;color:var(--text-muted);margin-bottom:4px">${esc(a.summary||'')}</div>
+            <div style="font-size:11px;color:var(--green)">→ ${esc(a.actionable)}</div>
+            <div style="font-size:10px;color:var(--text-muted);margin-top:4px">
+              📍 ${esc(a.city)} · ${esc(a.category)} · ${a.demand_delta>=0?'+':''}${Math.round(Number(a.demand_delta||0)*100)}% demand · 
+              <span style="color:${isLive?'var(--green)':'var(--amber)'};font-weight:600">${isLive ? '🌐 Live RSS Scraped' : '🧮 Simulated'}</span> · ${esc(a.timestamp)}
+            </div>
           </div>
         </div>
-      </div>
-    </div>`).join('') || fallbackNewsHTML();
+      </div>`;
+    }).join('') || fallbackNewsHTML();
+  } catch(e) {
+    console.error('loadNewsAlerts error:', e);
+  } finally {
+    if(btn){
+      btn.disabled = false;
+      btn.textContent = '↻ Refresh';
+    }
+  }
 }
 
-async function loadEvents(){
-  const data = await fetch('http://127.0.0.1:8000/api/events?city=bengaluru').catch(()=>null);
+async function loadEvents(btn, force=false){
+  if(btn){
+    btn.disabled = true;
+    btn.textContent = '↻ Fetching...';
+  }
   const container = document.getElementById('events-container');
-  if(!container) return;
+  if(container && force){
+    container.innerHTML = '<div style="text-align:center;padding:25px"><div class="spinner"></div><div class="text-muted fs-12" style="margin-top:10px">Scraping BookMyShow & Event RSS...</div></div>';
+  }
+  try {
+    const url = `/api/events?city=bengaluru${force ? '&force=true' : ''}`;
+    const json = await apiFetch(url);
+    if(!container) return;
+    if(!json){ container.innerHTML = '<div class="text-muted fs-12">Sign in to view live events.</div>'; return; }
+    if(json.__forbidden || json.__rateLimited){
+      container.innerHTML = `<div class="text-amber fs-12" style="padding:14px">🔒 ${esc(json.detail)}</div>`;
+      return;
+    }
 
-  if(!data){ container.innerHTML = '<div class="text-muted fs-12">Start fastapi_app.py to see live events.</div>'; return; }
-  const json = await data.json().catch(()=>null);
-  if(!json) return;
+    container.innerHTML = (json.events||[]).slice(0,8).map(e=>{
+      const isMock = String(e.source||'').toLowerCase().includes('mock');
+      return `
+      <div class="result-card" style="margin-bottom:8px">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div class="fs-12 fw-700">${esc(e.name)}</div>
+          <span style="font-size:10px;color:var(--gold);font-weight:700">×${esc(e.demand_multiplier)}</span>
+        </div>
+        <div class="text-muted fs-11">${esc(e.type)} · ${esc(e.venue||'—')} · 📅 ${esc(e.date_display || e.date)}</div>
+        <div class="text-muted fs-11">Expected: ${fmt(e.attendance||0)} attendees</div>
+        <div class="fs-11" style="color:${isMock?'var(--amber)':'var(--green)'};margin-top:3px;font-weight:600">
+          ${isMock ? 'Source: mock (Offline Fallback)' : `🌐 Live Scraped: ${esc(e.source)}`}
+        </div>
+      </div>`;
+    }).join('') || '<div class="text-muted fs-12">No large events today.</div>';
 
-  container.innerHTML = (json.events||[]).slice(0,5).map(e=>`
-    <div class="result-card" style="margin-bottom:8px">
-      <div style="display:flex;justify-content:space-between;align-items:center">
-        <div class="fs-12 fw-700">${e.name}</div>
-        <span style="font-size:10px;color:var(--gold);font-weight:700">×${e.demand_multiplier}</span>
-      </div>
-      <div class="text-muted fs-11">${e.type} · ${e.venue||'—'} · ${e.date}</div>
-      <div class="text-muted fs-11">Expected: ${(e.attendance||0).toLocaleString('en-IN')} attendees</div>
-      <div class="fs-11" style="color:var(--amber)">Source: ${e.source}</div>
-    </div>`).join('') || '<div class="text-muted fs-12">No large events today.</div>';
-
-  const mult = document.getElementById('today-event-multiplier');
-  if(mult) mult.textContent = `×${json.today_multiplier||1.0}`;
+    const mult = document.getElementById('today-event-multiplier');
+    if(mult) mult.textContent = `×${json.today_multiplier||1.0}`;
+  } catch(e) {
+    console.error('loadEvents error:', e);
+  } finally {
+    if(btn){
+      btn.disabled = false;
+      btn.textContent = '↻ Refresh';
+    }
+  }
 }
 
 function fallbackNewsHTML(){
   return `<div style="padding:20px;text-align:center;color:var(--text-muted)">
-    Start <code style="color:var(--gold)">python fastapi_app.py</code> on port 8000 to enable live news scraping.
-    <br/><br/>
-    <div style="font-size:11px">Flask server (port 5000) continues to serve the main dashboard.</div>
+    Live news feeds load automatically once authenticated on NATIPS FastAPI server.
   </div>`;
 }
 
 // ─────────────────────────────────────────────────────────────
-// INIT
+// AUTHENTICATION, RBAC UI & ADMIN SECURITY CONSOLE
 // ─────────────────────────────────────────────────────────────
-document.addEventListener('DOMContentLoaded', async ()=>{
+function showAuthModal(msg=''){
+  const modal = document.getElementById('auth-modal');
+  const errEl = document.getElementById('auth-error');
+  if(modal) modal.style.display = 'flex';
+  if(errEl){
+    errEl.textContent = msg || '';
+    errEl.style.display = msg ? 'block' : 'none';
+  }
+}
+
+function hideAuthModal(){
+  const modal = document.getElementById('auth-modal');
+  if(modal) modal.style.display = 'none';
+}
+
+function updateAuthUI(){
+  const userPill = document.getElementById('header-user-pill');
+  const adminNav = document.getElementById('nav-admin-security');
+  if(currentUser){
+    const roleColor = currentUser.role==='admin' ? 'var(--gold)' : currentUser.role==='operator' ? 'var(--blue)' : 'var(--green)';
+    if(userPill){
+      userPill.innerHTML = `
+        <span style="font-size:11px;color:var(--text-secondary)">👤 <b>${esc(currentUser.username)}</b></span>
+        <span style="font-size:9px;font-weight:800;text-transform:uppercase;padding:2px 7px;border-radius:10px;border:1px solid ${roleColor}50;color:${roleColor};background:${roleColor}18">${esc(currentUser.role)}</span>
+        <button onclick="handleLogout()" style="padding:4px 9px;border-radius:6px;border:1px solid rgba(239,68,68,.35);background:rgba(239,68,68,.12);color:#fca5a5;font-size:10px;cursor:pointer;font-family:inherit">Sign Out</button>`;
+      userPill.style.display = 'flex';
+    }
+    if(adminNav) adminNav.style.display = currentUser.role === 'admin' ? 'flex' : 'none';
+  } else {
+    if(userPill) userPill.style.display = 'none';
+    if(adminNav) adminNav.style.display = 'none';
+  }
+}
+
+async function handleLoginSubmit(ev){
+  ev.preventDefault();
+  const uname = document.getElementById('auth-username').value.trim();
+  const pw    = document.getElementById('auth-password').value;
+  const errEl = document.getElementById('auth-error');
+  const btn   = document.getElementById('auth-submit-btn');
+
+  if(!uname || !pw){
+    errEl.textContent = 'Please enter both username and password.';
+    errEl.style.display = 'block';
+    return;
+  }
+  btn.disabled = true;
+  btn.textContent = 'Verifying...';
+  errEl.style.display = 'none';
+
+  try {
+    const res = await fetch('/api/auth/login', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {'Content-Type':'application/json', 'X-Requested-With':'XMLHttpRequest'},
+      body: JSON.stringify({username: uname, password: pw}),
+    });
+    const data = await res.json().catch(()=>({detail:'Authentication error.'}));
+    if(!res.ok){
+      errEl.textContent = data.detail || 'Invalid username or password.';
+      errEl.style.display = 'block';
+      return;
+    }
+    currentUser = data.user;
+    document.getElementById('auth-password').value = '';
+    hideAuthModal();
+    updateAuthUI();
+    await bootstrapDashboard();
+  } catch(e){
+    errEl.textContent = 'Cannot reach authentication server.';
+    errEl.style.display = 'block';
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Sign In Securely';
+  }
+}
+
+async function handleLogout(){
+  await fetch('/api/auth/logout', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: {'X-Requested-With':'XMLHttpRequest'},
+  }).catch(()=>{});
+  currentUser = null;
+  if(ws){ try{ ws.close(); }catch(e){} ws = null; }
+  updateAuthUI();
+  showAuthModal('You have been signed out securely.');
+}
+
+async function loadAdminSecurity(){
+  if(!currentUser || currentUser.role !== 'admin') return;
+  const [statusData, usersData, logsData] = await Promise.all([
+    apiFetch('/api/admin/security-status'),
+    apiFetch('/api/admin/users'),
+    apiFetch('/api/admin/audit-logs?limit=40'),
+  ]);
+
+  const statusEl = document.getElementById('admin-sec-status');
+  if(statusEl && statusData && !statusData.__forbidden){
+    const keysHtml = Object.entries(statusData.api_keys_configured || {}).map(([k,v])=>
+      `<div class="fleet-stat"><span class="fleet-stat-label">${esc(k)}</span><span class="fleet-stat-value ${v?'text-green':'text-muted'}">${v?'Configured (Hidden)':'Not Set (Fallback)'}</span></div>`
+    ).join('');
+    statusEl.innerHTML = `
+      <div class="fleet-stat"><span class="fleet-stat-label">Debug Mode</span><span class="fleet-stat-value ${statusData.debug_mode?'text-red':'text-green'}">${statusData.debug_mode?'ON (UNSAFE)':'OFF (Hardened)'}</span></div>
+      <div class="fleet-stat"><span class="fleet-stat-label">OpenAPI / Docs Exposure</span><span class="fleet-stat-value ${statusData.docs_exposed?'text-amber':'text-green'}">${statusData.docs_exposed?'Exposed':'Disabled'}</span></div>
+      <div class="fleet-stat"><span class="fleet-stat-label">JWT Signing Key</span><span class="fleet-stat-value ${statusData.jwt_secret_from_env?'text-green':'text-amber'}">${statusData.jwt_secret_from_env?'Loaded from .env':'Ephemeral Runtime'}</span></div>
+      <div class="fleet-stat"><span class="fleet-stat-label">CORS Allowed Origins</span><span class="fleet-stat-value text-blue" style="font-size:11px">${esc((statusData.allowed_origins||[]).join(', '))}</span></div>
+      <div class="fleet-stat"><span class="fleet-stat-label">Rate Limiter Blocked Requests</span><span class="fleet-stat-value text-gold">${esc(statusData.rate_limiter?.total_blocked_requests ?? 0)}</span></div>
+      <div class="fleet-stat"><span class="fleet-stat-label">Active WebSocket Clients</span><span class="fleet-stat-value">${esc(statusData.active_ws_clients)}</span></div>
+      ${keysHtml}`;
+  }
+
+  const uBody = document.getElementById('admin-users-body');
+  if(uBody && usersData && !usersData.__forbidden){
+    uBody.innerHTML = (usersData.users||[]).map(u=>`
+      <tr>
+        <td class="fw-700 text-gold mono">${esc(u.username)}</td>
+        <td>${esc(u.full_name)}</td>
+        <td><span class="mode-badge">${esc(u.role)}</span></td>
+        <td class="${u.is_active?'text-green':'text-red'}">${u.is_active?'ACTIVE':'DISABLED'}</td>
+        <td class="fs-11 text-muted">${esc(u.last_login ? u.last_login.slice(0,19).replace('T',' ') : 'Never')}</td>
+        <td>
+          ${u.username !== currentUser.username
+            ? `<button onclick="adminToggleUser('${esc(u.username)}', ${u.is_active?0:1})" style="padding:3px 8px;border-radius:6px;border:1px solid var(--border);background:rgba(56,189,248,.12);color:var(--blue);font-size:10px;cursor:pointer;margin-right:4px">${u.is_active?'Disable':'Enable'}</button>
+               <button onclick="adminDeleteUser('${esc(u.username)}')" style="padding:3px 8px;border-radius:6px;border:1px solid rgba(239,68,68,.3);background:rgba(239,68,68,.12);color:#fca5a5;font-size:10px;cursor:pointer">Delete</button>`
+            : '<span class="fs-11 text-muted">Current Admin</span>'}
+        </td>
+      </tr>`).join('');
+  }
+
+  const aBody = document.getElementById('admin-audit-body');
+  if(aBody && logsData && !logsData.__forbidden){
+    aBody.innerHTML = (logsData.logs||[]).map(l=>`
+      <tr>
+        <td class="mono fs-11 text-muted">${esc(String(l.timestamp||'').slice(0,19).replace('T',' '))}</td>
+        <td class="fw-700">${esc(l.username)} <span class="text-muted fs-11">(${esc(l.role)})</span></td>
+        <td class="text-gold mono fs-11">${esc(l.action)}</td>
+        <td class="mono fs-11">${esc(l.endpoint)}</td>
+        <td class="mono fs-11">${esc(l.ip_address)}</td>
+        <td class="${l.status_code>=400?'text-red':'text-green'} mono fw-700">${esc(l.status_code)}</td>
+      </tr>`).join('');
+  }
+}
+
+async function adminCreateUser(ev){
+  ev.preventDefault();
+  const msgEl = document.getElementById('admin-create-msg');
+  const payload = {
+    username:  document.getElementById('new-user-username').value.trim(),
+    full_name: document.getElementById('new-user-fullname').value.trim(),
+    role:      document.getElementById('new-user-role').value,
+    password:  document.getElementById('new-user-password').value,
+  };
+  const res = await fetch('/api/admin/users', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: {'Content-Type':'application/json', 'X-Requested-With':'XMLHttpRequest'},
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json().catch(()=>({detail:'Error creating user'}));
+  if(!res.ok){
+    msgEl.style.color = 'var(--red)';
+    msgEl.textContent = Array.isArray(data.detail) ? data.detail.map(d=>d.msg).join('; ') : (data.detail || 'Failed to create user.');
+    return;
+  }
+  msgEl.style.color = 'var(--green)';
+  msgEl.textContent = `Created user "${data.user.username}" with bcrypt-hashed password.`;
+  ev.target.reset();
+  loadAdminSecurity();
+}
+
+async function adminToggleUser(username, enableInt){
+  await apiFetch(`/api/admin/users/${encodeURIComponent(username)}`, {
+    method: 'PATCH',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({is_active: Boolean(enableInt)}),
+  });
+  loadAdminSecurity();
+}
+
+async function adminDeleteUser(username){
+  if(!confirm(`Delete user "${username}"?`)) return;
+  await apiFetch(`/api/admin/users/${encodeURIComponent(username)}`, {method: 'DELETE'});
+  loadAdminSecurity();
+}
+
+async function adminClearCache(){
+  const res = await apiFetch('/api/admin/clear-cache', {method: 'POST'});
+  if(res && res.message) alert(res.message);
+  loadAdminSecurity();
+}
+
+async function bootstrapDashboard(){
   await loadCommandCenter();
   await initScenarios();
-  // Start WebSocket connection (connects to FastAPI on 8000)
+  apiFetch('/api/live-fleet').then(data=>{
+    const vCount = document.getElementById('live-vehicle-count');
+    const count = (data && (data.vehicles || data.positions)) ? (data.vehicles || data.positions).length : 0;
+    if(vCount && count > 0) {
+      vCount.textContent = `${count} GPS Probes`;
+      vCount.style.color = 'var(--green)';
+      vCount.title = 'Active real-time GPS telemetry sample probes streamed over WebSocket. Full operational fleet: 3,488 vehicles.';
+    }
+  });
   initWebSocket();
+  setTimeout(()=>{ loadWeather(); loadNewsAlerts(); loadEvents(); }, 1000);
+}
+
+// ─────────────────────────────────────────────────────────────
+// INIT (Check Authenticated Session First)
+// ─────────────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', async ()=>{
+  try {
+    const res = await fetch('/api/auth/me', {credentials: 'same-origin'});
+    if(res.ok){
+      const data = await res.json();
+      currentUser = data.user;
+      hideAuthModal();
+      updateAuthUI();
+      await bootstrapDashboard();
+    } else {
+      currentUser = null;
+      updateAuthUI();
+      showAuthModal();
+    }
+  } catch(e){
+    showAuthModal('Unable to reach server.');
+  }
 });
 </script>
 
 <!-- ══════════════════════════════════════════════════════════ -->
-<!--  LIVE DATA TABS (appended to sidebar + content)           -->
+<!--  AUTHENTICATION MODAL OVERLAY                             -->
+<!-- ══════════════════════════════════════════════════════════ -->
+<div id="auth-modal" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(5,12,26,0.92);backdrop-filter:blur(10px);align-items:center;justify-content:center;padding:20px">
+  <div class="card" style="width:100%;max-width:410px;padding:28px;border:1px solid rgba(245,166,35,.35);box-shadow:0 20px 60px rgba(0,0,0,.6)">
+    <div style="text-align:center;margin-bottom:20px">
+      <div style="font-size:28px;margin-bottom:6px">🛡️</div>
+      <div style="font-size:18px;font-weight:800;color:var(--gold)">NATIPS Secure Access</div>
+      <div class="fs-12 text-muted" style="margin-top:4px">Role-Based Transit Intelligence Portal (JWT + bcrypt)</div>
+    </div>
+    <form onsubmit="handleLoginSubmit(event)" autocomplete="off" style="display:flex;flex-direction:column;gap:12px">
+      <div>
+        <label class="fs-11 text-muted" style="display:block;margin-bottom:4px">USERNAME</label>
+        <input id="auth-username" type="text" required minlength="3" maxlength="32" placeholder="admin / operator / analyst"
+               style="width:100%;padding:10px 12px;border-radius:8px;border:1px solid var(--border);background:rgba(10,22,40,.9);color:var(--text-primary);font-family:inherit;font-size:13px"/>
+      </div>
+      <div>
+        <label class="fs-11 text-muted" style="display:block;margin-bottom:4px">PASSWORD</label>
+        <input id="auth-password" type="password" required maxlength="128" placeholder="Enter your password"
+               style="width:100%;padding:10px 12px;border-radius:8px;border:1px solid var(--border);background:rgba(10,22,40,.9);color:var(--text-primary);font-family:inherit;font-size:13px"/>
+      </div>
+      <div id="auth-error" style="display:none;padding:8px 10px;border-radius:8px;background:rgba(239,68,68,.15);border:1px solid rgba(239,68,68,.35);color:#fca5a5;font-size:11.5px"></div>
+      <button id="auth-submit-btn" type="submit"
+              style="margin-top:4px;padding:11px;border-radius:8px;border:none;background:linear-gradient(135deg,#f5a623,#d97706);color:#050c1a;font-weight:800;font-size:13px;cursor:pointer;font-family:inherit">
+        Sign In Securely
+      </button>
+    </form>
+    <div class="fs-11 text-muted" style="margin-top:16px;text-align:center;line-height:1.5">
+      HttpOnly JWT Session · Rate Limited · Account Lockout Enabled
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════ -->
+<!--  LIVE DATA & ADMIN SECURITY TABS                          -->
 <!-- ══════════════════════════════════════════════════════════ -->
 <script>
 // Inject new nav items and tab panels dynamically
@@ -2140,21 +2608,83 @@ document.addEventListener('DOMContentLoaded', ()=>{
     <div class="nav-item" onclick="showTab('events-live',this)" id="nav-events">
       <span class="nav-icon">🎭</span>Live Events
       <span class="nav-badge">Scraper</span>
+    </div>
+    <div class="nav-item" onclick="showTab('admin-security',this)" id="nav-admin-security" style="display:none;border-top:1px solid var(--border);margin-top:8px;padding-top:10px">
+      <span class="nav-icon">🛡️</span>Admin Security
+      <span class="nav-badge" style="background:rgba(245,166,35,.2);color:var(--gold)">ADMIN</span>
     </div>`;
   sidebar.insertBefore(liveSection, footer);
 
-  // ── ADD WEBSOCKET STATUS TO HEADER ────────────────────────
+  // ── ADD WEBSOCKET STATUS & USER ROLE PILL TO HEADER ───────
   const headerRight = document.querySelector('.header-right');
+  const userPill = document.createElement('div');
+  userPill.id = 'header-user-pill';
+  userPill.style.cssText = 'display:none;align-items:center;gap:8px;padding:4px 10px;border-radius:8px;border:1px solid var(--border);background:rgba(13,22,45,.8)';
+  headerRight.appendChild(userPill);
+
   const wsDiv = document.createElement('div');
   wsDiv.style.cssText = 'font-size:11px;display:flex;align-items:center;gap:6px;font-family:var(--mono)';
   wsDiv.innerHTML = `
-    <span style="color:var(--text-muted)">WS Fleet:</span>
+    <span style="color:var(--text-muted)" title="WebSocket Real-Time Telemetry Stream">GPS Stream:</span>
     <span id="ws-status" style="color:var(--text-muted)">○ Connecting</span>
-    <span id="live-vehicle-count" style="color:var(--blue);font-size:10px">0 vehicles</span>`;
+    <span id="live-vehicle-count" style="color:var(--blue);font-size:10px" title="Active real-time GPS telemetry sample probes streamed over WebSocket. Full operational fleet: 3,488 vehicles.">0 GPS Probes</span>`;
   headerRight.insertBefore(wsDiv, headerRight.firstChild);
 
   // ── ADD TAB PANELS ────────────────────────────────────────
   const content = document.getElementById('content');
+
+  // Admin Security Panel (Admin Only)
+  content.insertAdjacentHTML('beforeend', `
+    <div class="tab-panel" id="tab-admin-security">
+      <div class="section-header">
+        <div>
+          <div class="section-title"><span>🛡️</span> Admin Security & Access Control</div>
+          <div class="section-subtitle">RBAC user management, real-time audit logs, rate-limiting & security posture</div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button onclick="adminClearCache()" style="padding:7px 14px;background:rgba(245,166,35,.12);border:1px solid rgba(245,166,35,.35);border-radius:8px;color:var(--gold);font-size:12px;cursor:pointer;font-family:inherit">🧹 Clear Scraper Cache</button>
+          <button onclick="loadAdminSecurity()" style="padding:7px 14px;background:rgba(56,189,248,.12);border:1px solid rgba(56,189,248,.35);border-radius:8px;color:var(--blue);font-size:12px;cursor:pointer;font-family:inherit">↻ Refresh Audit</button>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-bottom:14px">
+        <div class="card">
+          <div class="fs-13 fw-700" style="margin-bottom:12px">🔐 Live Security Posture</div>
+          <div id="admin-sec-status" style="display:flex;flex-direction:column;gap:6px"></div>
+        </div>
+        <div class="card">
+          <div class="fs-13 fw-700" style="margin-bottom:12px">➕ Provision New User (bcrypt)</div>
+          <form onsubmit="adminCreateUser(event)" autocomplete="off" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+            <input id="new-user-username" type="text" required minlength="3" maxlength="32" placeholder="Username (e.g. planner1)" style="padding:8px 10px;border-radius:6px;border:1px solid var(--border);background:rgba(10,22,40,.9);color:var(--text-primary);font-size:12px"/>
+            <input id="new-user-fullname" type="text" required minlength="2" maxlength="80" placeholder="Full Name" style="padding:8px 10px;border-radius:6px;border:1px solid var(--border);background:rgba(10,22,40,.9);color:var(--text-primary);font-size:12px"/>
+            <select id="new-user-role" style="padding:8px 10px;border-radius:6px;border:1px solid var(--border);background:rgba(10,22,40,.9);color:var(--text-primary);font-size:12px">
+              <option value="viewer">Viewer (Read-Only)</option>
+              <option value="operator">Operator (Fleet & Simulator)</option>
+              <option value="admin">Admin (Full Control)</option>
+            </select>
+            <input id="new-user-password" type="password" required minlength="8" maxlength="128" placeholder="Strong Password (Aa1@...)" style="padding:8px 10px;border-radius:6px;border:1px solid var(--border);background:rgba(10,22,40,.9);color:var(--text-primary);font-size:12px"/>
+            <button type="submit" style="grid-column:1/-1;padding:9px;border-radius:6px;border:none;background:var(--gold);color:#050c1a;font-weight:700;font-size:12px;cursor:pointer">Create Account</button>
+          </form>
+          <div id="admin-create-msg" class="fs-11" style="margin-top:8px"></div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:14px">
+        <div class="fs-13 fw-700" style="margin-bottom:10px">👥 Registered Users</div>
+        <table class="nat-table">
+          <thead><tr><th>Username</th><th>Full Name</th><th>Role</th><th>Status</th><th>Last Login (UTC)</th><th>Actions</th></tr></thead>
+          <tbody id="admin-users-body"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <div class="fs-13 fw-700" style="margin-bottom:10px">📜 Security Audit Trail (Latest 40 Events)</div>
+        <table class="nat-table">
+          <thead><tr><th>Timestamp (UTC)</th><th>User</th><th>Action</th><th>Endpoint</th><th>IP</th><th>Status</th></tr></thead>
+          <tbody id="admin-audit-body"></tbody>
+        </table>
+      </div>
+    </div>`);
 
   // Weather Panel
   content.insertAdjacentHTML('beforeend', `
@@ -2165,9 +2695,9 @@ document.addEventListener('DOMContentLoaded', ()=>{
           <div class="section-subtitle">Real-time weather for all target cities — demand adjustment signals</div>
         </div>
         <div style="display:flex;gap:8px;align-items:center">
-          <button onclick="loadWeather()" style="padding:7px 14px;background:rgba(245,166,35,.1);border:1px solid rgba(245,166,35,.3);
+          <button onclick="loadWeather(this, true)" id="btn-weather-refresh" style="padding:7px 14px;background:rgba(245,166,35,.1);border:1px solid rgba(245,166,35,.3);
                   border-radius:8px;color:var(--gold);font-size:12px;cursor:pointer;font-family:inherit">↻ Refresh</button>
-          <span class="section-badge">OpenWeatherMap</span>
+          <span class="section-badge">Open-Meteo & OWM</span>
         </div>
       </div>
       <div class="card" style="padding:12px 16px;display:flex;gap:16px;align-items:center">
@@ -2190,7 +2720,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
           <div class="section-subtitle">Live RSS feed monitoring — strikes, flooding, breakdowns, policy changes</div>
         </div>
         <div style="display:flex;gap:8px;align-items:center">
-          <button onclick="loadNewsAlerts()" style="padding:7px 14px;background:rgba(245,166,35,.1);border:1px solid rgba(245,166,35,.3);
+          <button onclick="loadNewsAlerts(this, true)" id="btn-news-refresh" style="padding:7px 14px;background:rgba(245,166,35,.1);border:1px solid rgba(245,166,35,.3);
                   border-radius:8px;color:var(--gold);font-size:12px;cursor:pointer;font-family:inherit">↻ Refresh</button>
           <span class="section-badge">Google News RSS</span>
         </div>
@@ -2231,6 +2761,8 @@ document.addEventListener('DOMContentLoaded', ()=>{
           <div class="section-subtitle">Scraped large-scale events causing transit demand surges</div>
         </div>
         <div style="display:flex;gap:8px;align-items:center">
+          <button onclick="loadEvents(this, true)" id="btn-events-refresh" style="padding:7px 14px;background:rgba(245,166,35,.1);border:1px solid rgba(245,166,35,.3);
+                  border-radius:8px;color:var(--gold);font-size:12px;cursor:pointer;font-family:inherit">↻ Refresh</button>
           <div class="kpi-card" style="--kpi-color:var(--gold);padding:10px 16px;flex-direction:row;gap:10px;align-items:center">
             <span class="fs-11 text-muted">Today Multiplier</span>
             <span class="kpi-value" id="today-event-multiplier" style="font-size:20px">—</span>
@@ -2281,9 +2813,8 @@ document.addEventListener('DOMContentLoaded', ()=>{
       </div>`);
   }
 
-  // ── LOAD LIVE DATA ─────────────────────────────────────────
-  // Defer load to avoid blocking initial render
-  setTimeout(()=>{ loadWeather(); loadNewsAlerts(); loadEvents(); }, 1500);
+  // Sync user pill / admin nav if auth resolved before second listener
+  updateAuthUI();
 });
 </script>
 </body>

@@ -34,6 +34,7 @@ except ImportError:
     BS4_AVAILABLE = False
 
 from config import SCRAPER_TIMEOUT_SEC
+from security.middleware import sanitize_text, sanitize_url
 
 # ─────────────────────────────────────────────────────────────
 # KEYWORD RULES  (keyword → alert_level, category, demand_impact)
@@ -41,28 +42,30 @@ from config import SCRAPER_TIMEOUT_SEC
 
 ALERT_RULES = [
     # Critical disruptions
-    {"keywords": ["bandh", "shutdown", "curfew"],           "level": "CRITICAL", "category": "STRIKE",    "demand_delta": -0.60},
-    {"keywords": ["cyclone", "cyclonic", "flood warning"],  "level": "CRITICAL", "category": "WEATHER",   "demand_delta": -0.55},
-    {"keywords": ["metro breakdown", "metro closed"],       "level": "CRITICAL", "category": "BREAKDOWN",  "demand_delta": -0.40},
+    {"keywords": ["bandh", "shutdown", "curfew", "halt", "all-out strike", "blockade"], "level": "CRITICAL", "category": "STRIKE",    "demand_delta": -0.60},
+    {"keywords": ["cyclone", "cyclonic", "flood warning", "submerged", "red alert", "cloudburst"],  "level": "CRITICAL", "category": "WEATHER",   "demand_delta": -0.55},
+    {"keywords": ["metro breakdown", "metro closed", "derail", "track damage", "overhead wire"],       "level": "CRITICAL", "category": "BREAKDOWN",  "demand_delta": -0.40},
     # High disruptions
-    {"keywords": ["bus strike", "transport strike", "ksrtc strike", "bmtc strike"], "level": "HIGH", "category": "STRIKE", "demand_delta": -0.35},
-    {"keywords": ["waterlogging", "heavy rain", "flooding"],  "level": "HIGH",   "category": "WEATHER",   "demand_delta": -0.20},
-    {"keywords": ["road blocked", "road closure", "diversion"], "level": "HIGH",  "category": "ROAD",     "demand_delta": -0.10},
-    {"keywords": ["fare hike", "fare increase"],              "level": "HIGH",   "category": "POLICY",    "demand_delta": +0.08},
+    {"keywords": ["strike", "bus strike", "transport strike", "ksrtc strike", "bmtc strike", "dtc strike", "best strike", "chakka jam", "rasta roko", "protest", "cab strike", "auto strike"], "level": "HIGH", "category": "STRIKE", "demand_delta": -0.35},
+    {"keywords": ["waterlogging", "heavy rain", "flooding", "waterlogged", "inundated", "rain havoc", "downpour", "thunderstorm"],  "level": "HIGH",   "category": "WEATHER",   "demand_delta": -0.20},
+    {"keywords": ["road blocked", "road closure", "diversion", "traffic jam", "congestion", "gridlock", "flyover repair", "traffic advisory", "choke"], "level": "HIGH",  "category": "ROAD",     "demand_delta": -0.10},
+    {"keywords": ["fare hike", "fare revision", "ticket price", "fare increase", "fares revised", "smart card"], "level": "HIGH",   "category": "POLICY",    "demand_delta": +0.08},
     # Medium events
-    {"keywords": ["metro expansion", "new metro line"],       "level": "MEDIUM", "category": "INFRA",     "demand_delta": +0.12},
-    {"keywords": ["political rally", "election", "vote"],     "level": "MEDIUM", "category": "EVENT",     "demand_delta": +0.15},
-    {"keywords": ["marathon", "cycling event"],               "level": "MEDIUM", "category": "EVENT",     "demand_delta": +0.10},
+    {"keywords": ["metro expansion", "new metro line", "metro station", "metro corridor", "trial run", "pink line", "purple line", "yellow line"], "level": "MEDIUM", "category": "INFRA",     "demand_delta": +0.12},
+    {"keywords": ["political rally", "election", "vote", "procession", "vip movement", "summit", "modi visit"], "level": "MEDIUM", "category": "EVENT",     "demand_delta": +0.15},
+    {"keywords": ["marathon", "cycling event", "cyclothon", "ipl match", "cricket match", "stadium"], "level": "MEDIUM", "category": "EVENT",     "demand_delta": +0.10},
     # Low / Informational
-    {"keywords": ["metro delay", "bus delay", "late"],        "level": "LOW",    "category": "DELAY",     "demand_delta": -0.05},
-    {"keywords": ["new route", "frequency increase"],         "level": "LOW",    "category": "SERVICE",   "demand_delta": +0.05},
+    {"keywords": ["metro delay", "bus delay", "late", "delayed", "slow", "crowd", "rush", "technical snag"], "level": "LOW",    "category": "DELAY",     "demand_delta": -0.05},
+    {"keywords": ["new route", "frequency increase", "extra buses", "special buses", "feeder bus", "extra trips", "air-conditioned bus"], "level": "LOW", "category": "SERVICE",   "demand_delta": +0.05},
 ]
 
 RSS_FEEDS = [
-    # Google News RSS — public, no auth
-    "https://news.google.com/rss/search?q=india+transport+strike+metro+bus&hl=en-IN&gl=IN&ceid=IN:en",
-    "https://news.google.com/rss/search?q=bengaluru+metro+bus+bandh+flooding&hl=en-IN&gl=IN&ceid=IN:en",
-    # Times of India Transport
+    # Google News RSS — strictly last 7 days (when:7d)
+    "https://news.google.com/rss/search?q=bengaluru+(metro+OR+bmtc+OR+traffic+OR+strike+OR+rain)+when:7d&hl=en-IN&gl=IN&ceid=IN:en",
+    "https://news.google.com/rss/search?q=delhi+(metro+OR+dtc+OR+traffic+OR+strike)+when:7d&hl=en-IN&gl=IN&ceid=IN:en",
+    "https://news.google.com/rss/search?q=mumbai+(local+train+OR+best+bus+OR+traffic)+when:7d&hl=en-IN&gl=IN&ceid=IN:en",
+    "https://news.google.com/rss/search?q=india+(public+transport+OR+railway+OR+metro+strike)+when:7d&hl=en-IN&gl=IN&ceid=IN:en",
+    # Times of India Transport section
     "https://timesofindia.indiatimes.com/topic/public-transport/feeds",
 ]
 
@@ -74,7 +77,7 @@ MOCK_ALERTS = [
         "category":    "POLICY",
         "demand_delta": +0.08,
         "city":        "Bengaluru",
-        "timestamp":   datetime.now().strftime("%Y-%m-%d %H:%M"),
+        "timestamp":   datetime.now().strftime("%d %b %Y, %I:%M %p"),
         "source":      "mock",
         "actionable":  "Increase fleet capacity to handle expected ridership surge.",
     },
@@ -85,7 +88,7 @@ MOCK_ALERTS = [
         "category":    "SERVICE",
         "demand_delta": +0.12,
         "city":        "Bengaluru",
-        "timestamp":   datetime.now().strftime("%Y-%m-%d %H:%M"),
+        "timestamp":   (datetime.now() - timedelta(days=1)).strftime("%d %b %Y, %I:%M %p"),
         "source":      "mock",
         "actionable":  "Ensure adequate platform staff at Majestic and KR Puram interchange.",
     },
@@ -96,7 +99,7 @@ MOCK_ALERTS = [
         "category":    "WEATHER",
         "demand_delta": -0.18,
         "city":        "Bengaluru",
-        "timestamp":   datetime.now().strftime("%Y-%m-%d %H:%M"),
+        "timestamp":   (datetime.now() - timedelta(days=2)).strftime("%d %b %Y, %I:%M %p"),
         "source":      "mock",
         "actionable":  "Pre-position rescue buses. Alert drivers about high-risk flood routes.",
     },
@@ -117,29 +120,47 @@ def classify_headline(text: str) -> Optional[Dict]:
 
 
 # ─────────────────────────────────────────────────────────────
-# RSS SCRAPER
+# RSS SCRAPER (Strictly last 7 days: Nov 8 to Nov 15, 2026)
 # ─────────────────────────────────────────────────────────────
 
 def _scrape_rss_feeds() -> List[Dict]:
-    """Parse all configured RSS feeds and classify relevant articles."""
+    """Parse all configured RSS feeds and classify relevant articles from the last 7 days."""
     if not FEEDPARSER_AVAILABLE:
         return []
 
     alerts = []
     seen_headlines = set()
+    now = datetime.now()
+    cutoff_date = now - timedelta(days=7)  # Strictly last 7 days
 
     for feed_url in RSS_FEEDS:
         try:
             feed = feedparser.parse(feed_url)
-            for entry in feed.entries[:8]:
+            for entry in feed.entries[:12]:
                 title = entry.get("title", "")
                 if not title or title in seen_headlines:
                     continue
-                seen_headlines.add(title)
+
+                # Filter out articles older than 7 days
+                pub_parsed = entry.get("published_parsed")
+                if pub_parsed:
+                    import time
+                    pub_dt = datetime.fromtimestamp(time.mktime(pub_parsed))
+                    if pub_dt < cutoff_date:
+                        continue
+                    pub_str = pub_dt.strftime("%d %b %Y, %I:%M %p")
+                else:
+                    pub_str = now.strftime("%d %b %Y, %I:%M %p")
+
+                # Filter out old years and historical replays
+                if any(y in title for y in ["2016", "2017", "2018", "2019", "2020", "2021", "2022", "2023", "2024", "2025"]):
+                    continue
 
                 rule = classify_headline(title)
                 if not rule:
                     continue
+
+                seen_headlines.add(title)
 
                 summary = (
                     entry.get("summary", "") or
@@ -156,14 +177,14 @@ def _scrape_rss_feeds() -> List[Dict]:
                         break
 
                 alerts.append({
-                    "headline":    title[:120],
-                    "summary":     summary or "No summary available.",
+                    "headline":    sanitize_text(title, 120),
+                    "summary":     sanitize_text(summary, 280) or "No summary available.",
                     "level":       rule["level"],
                     "category":    rule["category"],
                     "demand_delta": rule["demand_delta"],
                     "city":        city,
-                    "timestamp":   entry.get("published", datetime.now().strftime("%Y-%m-%d %H:%M")),
-                    "link":        entry.get("link", ""),
+                    "timestamp":   pub_str,
+                    "link":        sanitize_url(entry.get("link", "")),
                     "source":      "rss",
                     "actionable":  _get_action(rule["category"], rule["demand_delta"]),
                 })
@@ -193,29 +214,36 @@ def _get_action(category: str, demand_delta: float) -> str:
 # PUBLIC FUNCTIONS
 # ─────────────────────────────────────────────────────────────
 
-# Cache store: use_mock -> (timestamp, data)
-_NEWS_CACHE: Dict[bool, tuple] = {
-    True:  (datetime.now(), MOCK_ALERTS),
-    False: (datetime.now(), MOCK_ALERTS)
-}
-CACHE_TTL_SEC = 300   # 5 minutes
+# Cache store: cache_key -> (timestamp, data)
+_NEWS_CACHE: Dict[str, tuple] = {}
+CACHE_TTL_SEC = 180   # 3 minutes
 
-def get_transit_alerts(use_mock: bool = True) -> List[Dict]:
+def clear_news_cache() -> None:
+    _NEWS_CACHE.clear()
+
+def get_transit_alerts(use_mock: bool = False, force: bool = False) -> List[Dict]:
     """
-    Fetch live transit disruption alerts from RSS feeds.
-    Falls back to mock alerts to ensure agents always have context. Uses 5-minute cache.
+    Fetch live transit disruption alerts from real-time RSS feeds.
+    Falls back to mock alerts only if live scraping yields no results or is explicitly requested.
     """
     now = datetime.now()
-    if use_mock in _NEWS_CACHE:
-        ts, cached_data = _NEWS_CACHE[use_mock]
+    cache_key = f"mock_{use_mock}"
+    if not force and cache_key in _NEWS_CACHE:
+        ts, cached_data = _NEWS_CACHE[cache_key]
         if (now - ts).total_seconds() < CACHE_TTL_SEC:
             return cached_data
 
     level_order = {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "LOW": 3}
-    all_alerts = _scrape_rss_feeds()
+    all_alerts = _scrape_rss_feeds() if not use_mock else []
 
-    if use_mock or len(all_alerts) < 2:
-        all_alerts = MOCK_ALERTS + all_alerts
+    # If live scraping succeeded, use live alerts!
+    if all_alerts:
+        # Tag each as live
+        for a in all_alerts:
+            a["source"] = "rss"
+    else:
+        # Fall back to mock alerts if live scraping found nothing (e.g. offline)
+        all_alerts = list(MOCK_ALERTS)
 
     # Deduplicate
     seen = set()
@@ -227,7 +255,7 @@ def get_transit_alerts(use_mock: bool = True) -> List[Dict]:
             unique.append(a)
 
     unique.sort(key=lambda a: level_order.get(a["level"], 4))
-    _NEWS_CACHE[use_mock] = (now, unique)
+    _NEWS_CACHE[cache_key] = (now, unique)
     return unique
 
 

@@ -7,23 +7,38 @@ __pycache__/
 dist/
 build/
 .eggs/
+.pytest_cache/
 
-# Environments
+# Environments & Secrets (NEVER commit secrets)
 .env
-.venv
+.env.*
+!.env.example
+.venv/
 venv/
 env/
+*.pem
+*.key
+*.crt
 
-# Large output files (not needed for deployment)
+# Local Databases (SQLite user/audit store)
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+*.db-wal
+*.db-shm
+database/*.db
+
+# Large output & log files
 outputs/
 *.log
 
-# Local dev only
+# Scratch / temporary dev scripts
+scratch/
+
+# Local OS files
 .DS_Store
 Thumbs.db
 
-# Jupyter notebooks (not needed in deployment)
-# notebooks/
-
-# The 34MB model is needed — DO NOT add models/ here
+# The ML model is needed for inference — DO NOT add models/ here
 # Git LFS is recommended for models/final_model.pkl

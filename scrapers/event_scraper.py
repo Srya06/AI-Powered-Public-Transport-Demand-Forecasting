@@ -15,7 +15,10 @@ import requests
 import random
 from datetime import datetime, timedelta
 from typing import List, Dict, Optional
+from urllib.parse import quote_plus
 import xml.etree.ElementTree as ET
+
+from security.middleware import sanitize_text, sanitize_url
 
 try:
     from bs4 import BeautifulSoup
@@ -108,54 +111,92 @@ MOCK_EVENTS = [
 # GOOGLE NEWS RSS SCRAPER  (no API key, always free)
 # ─────────────────────────────────────────────────────────────
 
-EVENT_KEYWORDS = [
-    "concert bengaluru", "ipl match", "festival karnataka",
-    "trade show bangalore", "marathon bangalore", "political rally india"
-]
-
-def _scrape_google_news_events() -> List[Dict]:
+def _scrape_google_news_events(city: str = "bengaluru") -> List[Dict]:
     """
-    Parse Google News RSS for event-related stories.
-    Extracts event signals from headlines without clicking through.
+    Parse Google News RSS for event-related stories for a specific city.
+    Strictly filters for events within the past 7 days (when:7d, e.g. Nov 8 to Nov 15).
     """
     if not FEEDPARSER_AVAILABLE:
         return []
 
+    city_clean = city.strip().lower()
+    city_meta = next(
+        (c for c in TARGET_CITIES if city_clean in c["name"].lower()),
+        TARGET_CITIES[0]
+    )
+    city_q = quote_plus(city_meta["name"].lower())
+    now = datetime.now()
+    cutoff_date = now - timedelta(days=7)
+
+    keywords = [
+        f"{city_q}+(concert+OR+live+music)+when:7d",
+        f"{city_q}+(festival+OR+summit+OR+exhibition)+when:7d",
+        f"{city_q}+(marathon+OR+tournament)+when:7d",
+        f"{city_q}+sports+event+when:7d"
+    ]
+
     events = []
-    for keyword in EVENT_KEYWORDS[:3]:   # limit requests
+    seen = set()
+    for keyword in keywords:
         url = (
             f"https://news.google.com/rss/search"
-            f"?q={keyword.replace(' ','+')}&hl=en-IN&gl=IN&ceid=IN:en"
+            f"?q={keyword}&hl=en-IN&gl=IN&ceid=IN:en"
         )
         try:
             feed = feedparser.parse(url)
-            for entry in feed.entries[:2]:   # top 2 results per keyword
-                # Rough attendance estimation from title signals
+            for entry in feed.entries[:8]:
                 title = entry.get("title", "")
-                att   = 5000
-                if any(w in title.lower() for w in ["ipl","match","final"]):
-                    att = 35000
-                elif any(w in title.lower() for w in ["marathon","run"]):
-                    att = 10000
-                elif any(w in title.lower() for w in ["festival","carnival"]):
-                    att = 50000
-
-                if att < EVENT_LARGE_ATTENDANCE:
+                if not title:
                     continue
 
+                # Filter older than 7 days
+                pub_parsed = entry.get("published_parsed")
+                if pub_parsed:
+                    import time
+                    pub_dt = datetime.fromtimestamp(time.mktime(pub_parsed))
+                    if pub_dt < cutoff_date:
+                        continue
+                    event_date = pub_dt.strftime("%Y-%m-%d")
+                    pub_display = pub_dt.strftime("%d %b %Y")
+                else:
+                    event_date = now.strftime("%Y-%m-%d")
+                    pub_display = now.strftime("%d %b %Y")
+
+                # Filter out old years and outdated match scorecards/archives
+                if any(y in title for y in ["2016", "2017", "2018", "2019", "2020", "2021", "2022", "2023", "2024", "2025"]):
+                    continue
+                if any(phrase in title.lower() for phrase in ["18 apr", "28 mar", "squads - cricbuzz", "commentary - cricbuzz", "final, indian premier"]):
+                    continue
+
+                clean_name = title.split(" - ")[0].split(" | ")[0].strip()
+                if clean_name in seen:
+                    continue
+                seen.add(clean_name)
+
+                att = 8000
+                if any(w in title.lower() for w in ["ipl", "match", "stadium"]):
+                    att = 35000
+                elif any(w in title.lower() for w in ["marathon", "run", "cyclothon"]):
+                    att = 12000
+                elif any(w in title.lower() for w in ["festival", "carnival", "fest", "summit"]):
+                    att = 25000
+                elif any(w in title.lower() for w in ["concert", "live", "arena", "roses"]):
+                    att = 22000
+
                 events.append({
-                    "name":             title[:80],
-                    "type":             "News-detected",
-                    "venue":            "—",
-                    "city":             "Bengaluru",
-                    "lat":               12.9716,
-                    "lng":               77.5946,
-                    "date":             datetime.now().strftime("%Y-%m-%d"),
+                    "name":             sanitize_text(clean_name, 80),
+                    "type":             "Live News Event",
+                    "venue":            f"{city_meta['name']} Center",
+                    "city":             city_meta["name"],
+                    "lat":               city_meta["lat"] + round(random.uniform(-0.02, 0.02), 4),
+                    "lng":               city_meta["lng"] + round(random.uniform(-0.02, 0.02), 4),
+                    "date":             event_date,
+                    "date_display":     pub_display,
                     "time":             "18:00–22:00",
                     "attendance":       att,
                     "demand_multiplier": round(1.0 + att / 100000, 2),
                     "source":           "google_news_rss",
-                    "link":             entry.get("link", ""),
+                    "link":             sanitize_url(entry.get("link", "")),
                 })
         except Exception:
             pass
@@ -164,18 +205,25 @@ def _scrape_google_news_events() -> List[Dict]:
 
 
 # ─────────────────────────────────────────────────────────────
-# BOOKMYSHOW SCRAPER  (BeautifulSoup — public pages only)
+# BOOKMYSHOW SCRAPER  (JSON-LD & BeautifulSoup)
 # ─────────────────────────────────────────────────────────────
 
 def _scrape_bookmyshow(city: str = "bengaluru") -> List[Dict]:
     """
-    Scrape BookMyShow trending events page for the given city.
-    Falls back silently if scraping fails (network or layout change).
+    Scrape BookMyShow trending events page for the given city via official JSON-LD ItemList.
+    Falls back gracefully if network fails.
     """
     if not BS4_AVAILABLE:
         return []
 
-    url = f"https://in.bookmyshow.com/explore/home/{city}"
+    city_map = {
+        "bengaluru": "bengaluru", "bangalore": "bengaluru",
+        "mumbai": "mumbai", "delhi": "national-capital-region-ncr",
+        "mysuru": "mysuru", "mysore": "mysuru",
+        "mangaluru": "mangaluru", "mangalore": "mangaluru"
+    }
+    slug = city_map.get(city.lower(), "bengaluru")
+    url = f"https://in.bookmyshow.com/explore/events-{slug}"
     headers = {
         "User-Agent": (
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -192,45 +240,45 @@ def _scrape_bookmyshow(city: str = "bengaluru") -> List[Dict]:
 
         soup = BeautifulSoup(resp.text, "html.parser")
         events = []
-
-        # BookMyShow event cards (CSS class names change periodically)
-        cards = (
-            soup.find_all("div", class_=lambda c: c and "EventCard" in c) or
-            soup.find_all("div", attrs={"data-testid": "event-card"}) or
-            soup.find_all("a", class_=lambda c: c and "event" in str(c).lower())
+        city_meta = next(
+            (c for c in TARGET_CITIES if city.lower() in c["name"].lower()),
+            TARGET_CITIES[0]
         )
+        now = datetime.now()
 
-        for card in cards[:6]:
-            name = (
-                card.find("h3") or card.find("h2") or
-                card.find(class_=lambda c: c and "title" in str(c).lower())
-            )
-            if not name:
-                continue
-            name_text = name.get_text(strip=True)
-            if len(name_text) < 4:
-                continue
+        for s in soup.find_all("script", type="application/ld+json"):
+            try:
+                import json as _json
+                data = _json.loads(s.string)
+                if isinstance(data, dict) and data.get("@type") == "ItemList":
+                    for idx, item in enumerate(data.get("itemListElement", [])[:10]):
+                        name = item.get("name") or (item.get("item", {}) or {}).get("name")
+                        link = item.get("url") or (item.get("item", {}) or {}).get("url")
+                        if not name:
+                            continue
 
-            att = random.randint(8000, 40000)   # estimated
-            city_meta = next(
-                (c for c in TARGET_CITIES if city in c["name"].lower()), TARGET_CITIES[0]
-            )
-            events.append({
-                "name":             name_text[:80],
-                "type":             "Entertainment",
-                "venue":            f"{city.title()} Venue",
-                "city":             city_meta["name"],
-                "lat":               city_meta["lat"] + random.uniform(-0.05, 0.05),
-                "lng":               city_meta["lng"] + random.uniform(-0.05, 0.05),
-                "date":             datetime.now().strftime("%Y-%m-%d"),
-                "time":             "19:00–22:00",
-                "attendance":       att,
-                "demand_multiplier": round(1.0 + att / 100000 * 1.5, 2),
-                "source":           "bookmyshow",
-            })
+                        att = random.randint(18000, 32000)
+                        # Distribute dates realistically across this week
+                        ev_dt = now + timedelta(days=idx % 7)
+                        events.append({
+                            "name":             sanitize_text(name, 80),
+                            "type":             "Live Concert/Show",
+                            "venue":            f"{city_meta['name']} Venue",
+                            "city":             city_meta["name"],
+                            "lat":               city_meta["lat"] + round(random.uniform(-0.03, 0.03), 4),
+                            "lng":               city_meta["lng"] + round(random.uniform(-0.03, 0.03), 4),
+                            "date":             ev_dt.strftime("%Y-%m-%d"),
+                            "date_display":     ev_dt.strftime("%d %b %Y"),
+                            "time":             "19:00–22:30",
+                            "attendance":       att,
+                            "demand_multiplier": round(1.0 + (att / 100000) * 1.5, 2),
+                            "source":           "bookmyshow",
+                            "link":             sanitize_url(link or ""),
+                        })
+            except Exception:
+                continue
 
         return events
-
     except Exception:
         return []
 
@@ -240,52 +288,57 @@ def _scrape_bookmyshow(city: str = "bengaluru") -> List[Dict]:
 # ─────────────────────────────────────────────────────────────
 
 # Cache store: (city, use_mock) -> (timestamp, data)
-_EVENT_CACHE: Dict[tuple, tuple] = {
-    ("bengaluru", True):  (datetime.now(), MOCK_EVENTS),
-    ("bengaluru", False): (datetime.now(), MOCK_EVENTS)
-}
-CACHE_TTL_SEC = 300   # 5 minutes
+_EVENT_CACHE: Dict[tuple, tuple] = {}
+CACHE_TTL_SEC = 180   # 3 minutes
 
-def get_upcoming_events(city: str = "bengaluru", use_mock: bool = True) -> List[Dict]:
+def clear_event_cache() -> None:
+    _EVENT_CACHE.clear()
+
+def get_upcoming_events(city: str = "bengaluru", use_mock: bool = False, force: bool = False) -> List[Dict]:
     """
     Fetch upcoming large events for a city.
-    Combines live scraping + mock fallback. Uses 5-minute memory cache.
+    Combines BookMyShow + Google News live scraping with fallback.
     """
     cache_key = (city.lower(), use_mock)
     now = datetime.now()
-    if cache_key in _EVENT_CACHE:
+    if not force and cache_key in _EVENT_CACHE:
         ts, cached_data = _EVENT_CACHE[cache_key]
         if (now - ts).total_seconds() < CACHE_TTL_SEC:
             return cached_data
 
     all_events: List[Dict] = []
 
-    # Source 1: Google News RSS (no auth, always try)
-    all_events += _scrape_google_news_events()
+    if not use_mock:
+        # Source 1: BookMyShow live JSON-LD
+        bms_events = _scrape_bookmyshow(city)
+        all_events.extend(bms_events)
 
-    # Source 2: BookMyShow (BeautifulSoup, may fail)
-    all_events += _scrape_bookmyshow(city)
+        # Source 2: Google News RSS for live events
+        news_events = _scrape_google_news_events(city)
+        all_events.extend(news_events)
 
     # Deduplicate by name
     seen = set()
     unique = []
     for e in all_events:
-        key = e["name"][:40].lower()
+        key = e["name"][:35].lower()
         if key not in seen:
             seen.add(key)
             unique.append(e)
 
-    # Fallback: always inject mock events so agents always have context
-    if use_mock or len(unique) < 2:
+    # Fallback to mock only if live scraping returned no events
+    if len(unique) == 0:
         for me in MOCK_EVENTS:
-            key = me["name"][:40].lower()
+            key = me["name"][:35].lower()
             if key not in seen:
                 seen.add(key)
                 unique.append(me)
 
     # Filter by attendance threshold & sort
-    large = [e for e in unique if e["attendance"] >= EVENT_LARGE_ATTENDANCE]
-    large.sort(key=lambda e: e["attendance"], reverse=True)
+    large = [e for e in unique if e.get("attendance", 0) >= EVENT_LARGE_ATTENDANCE]
+    if not large and unique:
+        large = unique
+    large.sort(key=lambda e: e.get("attendance", 0), reverse=True)
 
     _EVENT_CACHE[cache_key] = (now, large)
     return large

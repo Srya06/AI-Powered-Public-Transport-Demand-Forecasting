@@ -246,8 +246,40 @@ CREATE OR REPLACE VIEW vw_upcoming_events AS
     ORDER BY expected_attendance DESC;
 
 -- ─────────────────────────────────────────────────────────
--- ROLES
+-- SECURITY TABLES (Users, RBAC & Audit Logging)
 -- ─────────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS users (
+    user_id               SERIAL PRIMARY KEY,
+    username              VARCHAR(64) NOT NULL UNIQUE,
+    full_name             VARCHAR(120) NOT NULL,
+    role                  VARCHAR(20) NOT NULL CHECK (role IN ('admin', 'operator', 'viewer')),
+    password_hash         TEXT NOT NULL CHECK (char_length(password_hash) >= 59),
+    is_active             BOOLEAN NOT NULL DEFAULT TRUE,
+    failed_login_attempts SMALLINT NOT NULL DEFAULT 0,
+    locked_until          TIMESTAMPTZ DEFAULT NULL,
+    created_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_login            TIMESTAMPTZ DEFAULT NULL
+);
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+    audit_id    BIGSERIAL PRIMARY KEY,
+    logged_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    username    VARCHAR(64) NOT NULL,
+    role        VARCHAR(24) NOT NULL,
+    action      VARCHAR(64) NOT NULL,
+    endpoint    VARCHAR(128) NOT NULL,
+    ip_address  INET,
+    status_code SMALLINT NOT NULL,
+    details     TEXT DEFAULT ''
+);
+
+CREATE INDEX IF NOT EXISTS idx_audit_logged_at ON audit_logs (logged_at DESC);
+
+-- ─────────────────────────────────────────────────────────
+-- ROLES & LEAST-PRIVILEGE GRANTS
+-- ─────────────────────────────────────────────────────────
+REVOKE ALL ON SCHEMA public FROM PUBLIC;
+
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'natips_reader') THEN
@@ -256,8 +288,18 @@ BEGIN
     IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'natips_operator') THEN
         CREATE ROLE natips_operator;
     END IF;
+    IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'natips_admin') THEN
+        CREATE ROLE natips_admin;
+    END IF;
 END
 $$;
 
-GRANT SELECT ON ALL TABLES IN SCHEMA public TO natips_reader;
+GRANT USAGE ON SCHEMA public TO natips_reader, natips_operator, natips_admin;
+-- Readers get strictly read-only access to non-sensitive analytics tables (NO users/audit_logs)
+GRANT SELECT ON transport_operators, stations, live_vehicles, ridership_log,
+                demand_forecasts, events, news_alerts, weather_log, carbon_log TO natips_reader;
+-- Operators can update operational telemetry tables (NO users table access)
 GRANT SELECT, INSERT, UPDATE ON live_vehicles, ridership_log, news_alerts, weather_log, carbon_log TO natips_operator;
+-- Only admins can manage users and inspect audit_logs
+GRANT SELECT, INSERT, UPDATE, DELETE ON users TO natips_admin;
+GRANT SELECT, INSERT ON audit_logs TO natips_admin;
